@@ -163,63 +163,64 @@ export function getProceduralGalaxyCanvas(morph, size = 512) {
     ctx.beginPath(); ctx.arc(0, 0, R * 0.96, 0, Math.PI * 2); ctx.fill();
 
     // 2. Multi-pass logarithmic spiral arms (nebula + OB ridge + inner dark dust lane + H II knots)
-    const totalTurns = Math.max(0.95, Math.min(2.1, 1.35 / Math.max(0.45, tanPitch * 2.2)));
+    // Exact r(θ) = rStart * exp(θ * tan(ψ)): for CCW rotation (-spin in 2D, +rotY in 3D),
+    // increasing θ with r winds strictly in the TRAILING direction (tips lag behind rotation).
+    const maxTurns = Math.max(0.85, Math.min(1.65, 1.35 / Math.max(0.32, tanPitch * 2.1)));
+    const maxTheta = maxTurns * Math.PI * 2;
     for (let aIdx = 0; aIdx < armCount; aIdx += 1) {
       const baseAngle = barRad + (aIdx / armCount) * Math.PI * 2;
       const isMinor = armCount === 4 && (aIdx === 1 || aIdx === 3);
       const armAlpha = isMinor ? 0.62 : 0.92;
       const pts = [];
-      const steps = 68;
+      const steps = 140;
       for (let s = 0; s <= steps; s += 1) {
         const f = s / steps;
-        const theta = f * totalTurns * Math.PI * 2;
-        const rr = startR * Math.exp(theta * tanPitch * 0.56);
+        const theta = f * maxTheta;
+        const rr = startR * Math.exp(theta * tanPitch * 0.85);
         if (rr > R * 0.94) break;
         const ang = baseAngle + theta;
-        pts.push({ x: Math.cos(ang) * rr, y: Math.sin(ang) * rr, r: rr, f, ang });
+        pts.push({ x: Math.cos(ang) * rr, y: Math.sin(ang) * rr, r: rr, f: rr / (R * 0.94), ang });
       }
       if (pts.length < 3) continue;
 
-      // Velvety tapered nebular arm clouds (low per-stamp alpha avoids additive neon rings!)
+      // Continuous velvety Gaussian arm clouds (zero periodic beading!)
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
       const nPts = pts.length;
-      for (let i = 0; i < nPts; i += 1) {
+      for (let i = 0; i < nPts; i += 2) {
         const p = pts[i];
         const u = i / Math.max(1, nPts - 1);
-        const rFade = Math.max(0, Math.min(1, (R * 0.94 - p.r) / (R * 0.30)));
-        const taper = Math.sin(Math.min(1, u) * Math.PI * 0.88 + 0.12) * Math.pow(rFade, 0.9);
-        const clump = 0.72 + 0.28 * Math.sin(i * 0.65 + aIdx * 2.1);
-        const nebulaR = R * (isMinor ? 0.085 : 0.125) * (0.45 + 0.65 * taper);
+        const rFade = Math.max(0, Math.min(1, (R * 0.94 - p.r) / (R * 0.28)));
+        const taper = Math.sin(Math.min(1, u) * Math.PI * 0.90 + 0.10) * Math.pow(rFade, 0.85);
+        const nebulaR = R * (isMinor ? 0.088 : 0.128) * (0.48 + 0.62 * taper);
         const ng = ctx.createRadialGradient(p.x, p.y, 0.5, p.x, p.y, nebulaR);
-        ng.addColorStop(0, `rgba(186,225,255,${(0.055 * armAlpha * taper * clump).toFixed(3)})`);
-        ng.addColorStop(0.45, `rgba(96,165,250,${(0.042 * armAlpha * taper * clump).toFixed(3)})`);
+        ng.addColorStop(0, `rgba(186,225,255,${(0.068 * armAlpha * taper).toFixed(3)})`);
+        ng.addColorStop(0.45, `rgba(96,165,250,${(0.048 * armAlpha * taper).toFixed(3)})`);
         ng.addColorStop(1, 'rgba(30,58,138,0)');
         ctx.fillStyle = ng;
         ctx.beginPath(); ctx.arc(p.x, p.y, nebulaR, 0, Math.PI * 2); ctx.fill();
       }
-      // Delicate broken OB-star spine ridge
+      // Smooth tapered OB-star spine ridge
       for (let i = 1; i < nPts; i += 1) {
         const p0 = pts[i - 1];
         const p1 = pts[i];
-        const rFade = Math.max(0, Math.min(1, (R * 0.90 - p1.r) / (R * 0.32)));
+        const rFade = Math.max(0, Math.min(1, (R * 0.91 - p1.r) / (R * 0.30)));
         if (rFade <= 0.02) continue;
-        const clump = 0.6 + 0.4 * Math.sin(i * 0.8 + aIdx * 1.7);
-        ctx.strokeStyle = `rgba(218,240,255,${(0.11 * armAlpha * rFade * clump).toFixed(3)})`;
-        ctx.lineWidth = R * (isMinor ? 0.020 : 0.028) * (0.2 + 0.8 * rFade);
+        ctx.strokeStyle = `rgba(218,240,255,${(0.115 * armAlpha * rFade).toFixed(3)})`;
+        ctx.lineWidth = R * (isMinor ? 0.018 : 0.026) * (0.25 + 0.75 * rFade);
         ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
       }
       ctx.restore();
 
-      // Thin tapered inner dust lane hugging concave edge
+      // Thin tapered inner dust lane hugging concave trailing edge
       ctx.save();
       for (let i = 1; i < nPts; i += 1) {
         const p0 = pts[i - 1];
         const p1 = pts[i];
-        const rFade = Math.max(0, Math.min(1, (R * 0.86 - p1.r) / (R * 0.30)));
+        const rFade = Math.max(0, Math.min(1, (R * 0.87 - p1.r) / (R * 0.28)));
         if (rFade <= 0.05) continue;
-        ctx.strokeStyle = `rgba(22,12,10,${(0.36 * armAlpha * rFade).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(22,12,10,${(0.38 * armAlpha * rFade).toFixed(3)})`;
         ctx.lineWidth = R * 0.015 * rFade;
         ctx.beginPath();
         ctx.moveTo(Math.cos(p0.ang) * p0.r * 0.93, Math.sin(p0.ang) * p0.r * 0.93);
@@ -229,14 +230,14 @@ export function getProceduralGalaxyCanvas(morph, size = 512) {
       ctx.restore();
 
       // Delicate rose-magenta H II star-forming knots (denser in Sc / SBc!)
-      const knotStep = morph.id.includes('c') ? 3 : morph.id.includes('b') ? 5 : 8;
+      const knotStep = morph.id.includes('c') ? 6 : morph.id.includes('b') ? 10 : 15;
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      for (let k = 4; k < pts.length; k += knotStep) {
+      for (let k = 8; k < pts.length; k += knotStep) {
         const p = pts[k];
-        const jx = p.x + (rng() - 0.5) * R * 0.06;
-        const jy = p.y + (rng() - 0.5) * R * 0.06;
-        const kr = R * (0.016 + rng() * 0.022);
+        const jx = p.x + (rng() - 0.5) * R * 0.055;
+        const jy = p.y + (rng() - 0.5) * R * 0.055;
+        const kr = R * (0.015 + rng() * 0.020);
         const kg = ctx.createRadialGradient(jx, jy, 0.5, jx, jy, kr);
         kg.addColorStop(0, 'rgba(255,228,238,0.88)');
         kg.addColorStop(0.42, 'rgba(244,114,182,0.52)');
@@ -245,7 +246,7 @@ export function getProceduralGalaxyCanvas(morph, size = 512) {
         ctx.beginPath(); ctx.arc(jx, jy, kr, 0, Math.PI * 2); ctx.fill();
       }
       // Fine OB starlight along arm curve
-      for (let k = 0; k < pts.length; k += 1) {
+      for (let k = 0; k < pts.length; k += 2) {
         const p = pts[k];
         for (let m = 0; m < 4; m += 1) {
           const spread = (rng() - 0.5) * R * (0.06 + p.f * 0.09);

@@ -5,10 +5,10 @@
  */
 
 import { prepChartCanvas, getChartPalette, drawChartFrame, drawSeriesCurve } from '../../share/physics-charts-core.js?v=13';
-import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=1';
-import { sampleHubbleDiagram, solveHubbleRedshift } from '../core/physics-hubble.js?v=1';
-import { COSMIC_EPOCHS, solveCmbBlackbody, integrateScaleFactorHistory, solveCosmicEpoch, solveCosmologyState } from '../core/physics-cosmology.js?v=1';
-import { getActiveParamSubview } from '../core/scenarios.js?v=1';
+import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=2';
+import { sampleHubbleDiagram, solveHubbleRedshift } from '../core/physics-hubble.js?v=2';
+import { COSMIC_EPOCHS, solveCmbBlackbody, integrateScaleFactorHistory, solveCosmicEpoch, solveCosmologyState } from '../core/physics-cosmology.js?v=2';
+import { getActiveParamSubview } from '../core/scenarios.js?v=2';
 
 export function computeMiniChartSeries(state) {
   const sub = getActiveParamSubview(state);
@@ -144,17 +144,19 @@ export function renderMiniChart(canvas, state, isDark = true) {
   if (!c) return;
   const { ctx, w, h } = c;
   const pal = getChartPalette(isDark);
+  const pCol = isDark ? '#38bdf8' : '#0369a1';
+  const sCol = isDark ? '#fb923c' : '#c2410c';
   const spec = computeMiniChartSeries(state);
   const frame = drawChartFrame(ctx, w, h, {
-    pad: { l: 42, r: 12, t: 22, b: 28 },
+    pad: { l: 44, r: 12, t: 24, b: 28 },
     xMin: spec.xMin, xMax: spec.xMax, yMin: spec.yMin, yMax: spec.yMax,
     xLabel: spec.xLabel, yLabel: spec.yLabel,
     xTicks: spec.xTicks, yTicks: spec.yTicks,
     xFormat: spec.xFormat, yFormat: spec.yFormat,
-    pal
+    pal: { ...pal, ink: pCol }
   });
-  drawSeriesCurve(ctx, frame, spec.primary, { color: pal.es, lineWidth: 1.8, markerPt: spec.secondary ? null : spec.markerPt });
+  drawSeriesCurve(ctx, frame, spec.primary, { color: pCol, lineWidth: 2.0, markerPt: spec.markerPt });
   if (spec.secondary) {
-    drawSeriesCurve(ctx, frame, spec.secondary, { color: pal.ep, lineWidth: 1.4, dashed: Boolean(spec.secondaryDashed), markerPt: spec.markerPt });
+    drawSeriesCurve(ctx, frame, spec.secondary, { color: sCol, lineWidth: 1.5, dashed: Boolean(spec.secondaryDashed) });
   }
 }

@@ -1,26 +1,31 @@
 /**
- * Galaxies & Cosmology Lab — Offline Public-Domain Astronomical Imagery Loader
- * Zero external requests at runtime: loads local ./assets/astro/*.webp precached in sw.js.
+ * Galaxies & Cosmology Lab — Offline Public-Domain Astronomical Imagery Loader (v2)
+ * Includes all 16 curated telescope photographs + Milky Way Spitzer illustration.
+ * Zero external requests at runtime: loads local ./assets/astro/*.webp (warm-cached in sw.js).
  * Safe no-op in Node unit-test environments without document/Image.
  */
 
 const ASSET_BASE = './assets/astro';
 
 export const ASTRO_IMAGE_MANIFEST = Object.freeze({
-  E0: { file: 'e0_m87.webp', designation: 'M87', credit: 'NASA / ESA Hubble', featureTh: 'ลำเจ็ตหลุมดำมวลยวดยิ่ง M87*', fx: 0.22, fy: -0.18 },
-  E4: { file: 'e4_m49.webp', designation: 'กาแล็กซีทรงรี (E4)', credit: 'NASA / ESA Hubble', featureTh: 'กลุ่มดาวฤกษ์สูงอายุทรงรี', fx: 0.24, fy: -0.22 },
-  E7: { file: 'e7_ngc3115.webp', designation: 'M59 (NGC 4621)', credit: 'NOIRLab / SDSS', featureTh: 'ทรงรีแป้นมาก (E5–E7)', fx: 0.34, fy: -0.14 },
-  S0: { file: 's0_ngc5866.webp', designation: 'NGC 5866', credit: 'NASA / ESA Hubble', featureTh: 'แถบฝุ่นและจานเลนส์ไร้แขนกังหัน', fx: 0.28, fy: 0.12 },
-  Sa: { file: 'sa_m104.webp', designation: 'M104 (Sombrero)', credit: 'NASA / ESA Hubble', featureTh: 'ดุมกลางสว่างและแถบฝุ่นขอบจาน', fx: 0.32, fy: 0.08 },
-  Sb: { file: 'sb_m81.webp', designation: "M81 (Bode's)", credit: 'NASA / ESA Hubble', featureTh: 'แขนกังหันปานกลางและดุมกลางชัด', fx: 0.30, fy: -0.24 },
-  Sc: { file: 'sc_m101.webp', designation: 'M101 (Pinwheel)', credit: 'NASA / ESA Hubble', featureTh: 'บริเวณก่อกำเนิดดาว H II สีชมพู–ฟ้า', fx: 0.32, fy: -0.20 },
-  SBa: { file: 'sba_ngc1291.webp', designation: 'NGC 1398', credit: 'ESO / VLT', featureTh: 'คานกลางและวงแหวนดาวรอบนอก', fx: 0.26, fy: 0.18 },
-  SBb: { file: 'sbb_ngc1300.webp', designation: 'NGC 1300', credit: 'NASA / ESA Hubble', featureTh: 'คานตรงกลางและแขนกังหัน 2 แขน', fx: 0.28, fy: -0.18 },
-  SBbc: { file: 'milky_way_spitzer.webp', designation: 'ทางช้างเผือก (Milky Way)', credit: 'NASA / JPL-Caltech (R. Hurt)', featureTh: 'คานกลางเอียง 27° และแขนหลัก 4 แขน', fx: 0.08, fy: -0.06 },
-  SBc: { file: 'sbc_ngc1365.webp', designation: 'NGC 1365', credit: 'ESO / VLT', featureTh: 'คานยาวเด่นชัดและแขนกังหันเปิดกว้าง', fx: 0.30, fy: 0.18 },
-  Irr: { file: 'irr_lmc.webp', designation: 'LMC', credit: 'NASA / ESA / ESO', featureTh: 'โครงสร้างอสมมาตรและเนบิวลาก่อกำเนิดดาว', fx: 0.24, fy: -0.18 },
-  deepField: { file: 'deep_field_hudf.webp', designation: 'Hubble Ultra Deep Field', credit: 'NASA / ESA' },
-  cmb: { file: 'cmb_planck_wmap.webp', designation: 'NASA WMAP 9-Year CMB', credit: 'NASA / WMAP Science Team' }
+  E0: { file: 'e0_m87.webp', designation: 'M87 (NGC 4486)', credit: 'NASA / ESA Hubble', featureTh: 'ลำเจ็ตหลุมดำมวลยวดยิ่ง M87*', gasFraction: '< 1%', starAge: '10–13 พันล้านปี', diameterKly: '132 kly' },
+  E4: { file: 'e4_m49.webp', designation: 'M49 (NGC 4472)', credit: 'NASA / ESA Hubble', featureTh: 'กลุ่มดาวฤกษ์สูงอายุทรงรี', gasFraction: '< 1%', starAge: '10–12 พันล้านปี', diameterKly: '157 kly' },
+  E7: { file: 'e7_m110.webp', designation: 'M110 / E7', credit: 'NASA / ESA Hubble', featureTh: 'ทรงรีแป้นมาก (ดัชนีรีสูง)', gasFraction: '1–2%', starAge: '9–12 พันล้านปี', diameterKly: '74 kly' },
+  S0: { file: 's0_ngc5866.webp', designation: 'NGC 5866 (Spindle)', credit: 'NASA / ESA Hubble', featureTh: 'แถบฝุ่นและจานเลนส์ไร้แขนกังหัน', gasFraction: '1–3%', starAge: '8–11 พันล้านปี', diameterKly: '60 kly' },
+  Sa: { file: 'sa_m104.webp', designation: 'M104 (Sombrero)', credit: 'NASA / ESA Hubble', featureTh: 'ดุมกลางสว่างและแถบฝุ่นขอบจาน', gasFraction: '3–5%', starAge: '7–10 พันล้านปี', diameterKly: '50 kly' },
+  Sb: { file: 'sb_m31.webp', designation: 'M31 (Andromeda)', credit: 'NASA / ESA / DSS', featureTh: 'แขนกังหันปานกลางและกระเปาะกลางชัด', gasFraction: '5–10%', starAge: '4–10 พันล้านปี', diameterKly: '152 kly' },
+  Sc: { file: 'sc_m101.webp', designation: 'M101 (Pinwheel)', credit: 'NASA / ESA Hubble', featureTh: 'บริเวณก่อกำเนิดดาว H II สีชมพู–ฟ้า', gasFraction: '15–25%', starAge: '1–8 พันล้านปี', diameterKly: '170 kly' },
+  SBa: { file: 'sba_ngc4314.webp', designation: 'NGC 4314', credit: 'NASA / ESA Hubble', featureTh: 'คานกลางและวงแหวนก่อกำเนิดดาว', gasFraction: '4–8%', starAge: '6–10 พันล้านปี', diameterKly: '45 kly' },
+  SBb: { file: 'sbb_ngc1300.webp', designation: 'NGC 1300', credit: 'NASA / ESA Hubble', featureTh: 'คานตรงกลางและแขนกังหัน 2 แขน', gasFraction: '8–14%', starAge: '3–10 พันล้านปี', diameterKly: '110 kly' },
+  SBbc: { file: 'milky_way_spitzer.webp', designation: 'ทางช้างเผือก (Milky Way)', credit: 'NASA / JPL-Caltech (R. Hurt)', featureTh: 'คานกลางเอียง 27° และแขนหลัก 4 แขน', gasFraction: '10–15%', starAge: '4–12 พันล้านปี', diameterKly: '105 kly' },
+  SBc: { file: 'sbc_ngc1365.webp', designation: 'NGC 1365', credit: 'NASA / ESA Hubble', featureTh: 'คานยาวเด่นชัดและแขนกังหันเปิดกว้าง', gasFraction: '15–25%', starAge: '1–7 พันล้านปี', diameterKly: '200 kly' },
+  Irr: { file: 'irr_lmc.webp', designation: 'LMC (เมฆแมเจลแลนใหญ่)', credit: 'ESO / NASA', featureTh: 'โครงสร้างอสมมาตรและเนบิวลาก่อกำเนิดดาว', gasFraction: '20–40%', starAge: '0.1–5 พันล้านปี', diameterKly: '32 kly' },
+  darkMatter: { file: 'dm_bullet.webp', designation: 'Bullet Cluster (1E 0657-56)', credit: 'NASA / CXC / CfA / STScI', featureTh: 'สีชมพูคือก๊าซร้อน สีฟ้าคือมวลสสารมืด' },
+  deepField: { file: 'hubble_udf.webp', designation: 'Hubble Ultra Deep Field', credit: 'NASA / ESA / STScI', featureTh: 'กาแล็กซีนับหมื่นมองย้อนเวลา 13 พันล้านปี' },
+  cmb: { file: 'cmb_planck.webp', designation: 'ESA Planck / WMAP CMB', credit: 'ESA / NASA Planck', featureTh: 'ความแปรปรวนอุณหภูมิ ΔT ≈ ±100 µK' },
+  cmbEq: { file: 'cmb_planck_eq.webp', designation: 'ESA Planck CMB Equirectangular', credit: 'ESA / Planck Collaboration', featureTh: 'แผนที่อุณหภูมิเต็มท้องฟ้าแบบ Equirectangular' },
+  friedmann: { file: 'lensing_smacs.webp', designation: 'JWST SMACS 0723', credit: 'NASA / ESA / CSA / STScI', featureTh: 'เลนส์ความโน้มถ่วงจากความโค้งกาลอวกาศ' },
+  m51: { file: 'm51_whirlpool.webp', designation: 'M51 (Whirlpool)', credit: 'NASA / ESA Hubble', featureTh: 'ก้นหอย Grand-design เด่นชัด' }
 });
 
 const imgCache = new Map(); // key -> { img, status: 'loading'|'ok'|'err', cbs: Set<Function> }
@@ -29,13 +34,13 @@ const cmbCompCache = new Map(); // 'wxh:dipole' -> HTMLCanvasElement
 
 export function getAstroAssetPath(key) {
   const entry = ASTRO_IMAGE_MANIFEST[key];
-  return entry ? `${ASSET_BASE}/${entry.file}?v=3` : null;
+  return entry ? `${ASSET_BASE}/${entry.file}?v=2` : null;
 }
 
 export function getAstroThumbPath(key) {
   const entry = ASTRO_IMAGE_MANIFEST[key];
-  if (!entry || key === 'SBbc' || key === 'deepField' || key === 'cmb') return null;
-  return `${ASSET_BASE}/thumbs/${entry.file}`;
+  if (!entry || key === 'SBbc' || key === 'deepField' || key === 'cmb' || key === 'cmbEq' || key === 'darkMatter' || key === 'friedmann') return null;
+  return `${ASSET_BASE}/thumbs/${entry.file}?v=2`;
 }
 
 export function getAstroThumbImage(key, onReady = null) {
@@ -122,7 +127,7 @@ export function disposeAstroTextures() {
 }
 
 /**
- * Build a cached equirectangular canvas from the real WMAP/Planck CMB image.
+ * Build a cached equirectangular canvas from the real ESA Planck / WMAP CMB image.
  * When includeDipole === true, blends the physically aligned ±3.36 mK cosine dipole
  * toward Galactic (l=264°, b=+48°) smoothly over the real anisotropy map.
  */

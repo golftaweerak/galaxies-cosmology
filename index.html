@@ -17,7 +17,7 @@
   <link rel="icon" type="image/svg+xml" href="./assets/icon.svg">
   <link rel="stylesheet" href="./share/aurora-shell.css?v=13">
   <link rel="stylesheet" href="./share/physics-lab-shell.css?v=13">
-  <link rel="stylesheet" href="./styles/main.css?v=1">
+  <link rel="stylesheet" href="./styles/main.css?v=2">
 </head>
 
 <body class="pl-stage-view">
@@ -437,6 +437,7 @@
     <section id="panelStage" class="pl-stage-panel" aria-label="พื้นที่จำลองกาแล็กซีและเอกภพวิทยา">
       <div class="pl-canvas-wrap">
         <canvas id="gcCanvas" class="pl-canvas" tabindex="0" aria-label="ภาพจำลองกาแล็กซีและเอกภพวิทยา"></canvas>
+        <div id="gcCalloutLayer" class="gc-callout-layer" aria-hidden="true"></div>
       </div>
 
       <div class="pl-stage-top">
@@ -529,25 +530,43 @@
         <article class="pl-chart-card">
           <h2>กราฟการหมุนกาแล็กซี &amp; มวลภายใน</h2>
           <div class="chart-formula" data-latex="v(r) = \sqrt{v_b^2 + v_d^2 + v_g^2 + v_{\text{DM}}^2}">v(r) = √(v<sub>b</sub>² + v<sub>d</sub>² + v<sub>g</sub>² + v<sub>DM</sub>²)</div>
-          <p>เส้นทึบ = อัตราเร็วรวม v (km/s) • เส้นประ = v<sub>lum</sub>, v<sub>DM</sub> และมวลภายใน M(&lt;r) (10<sup>10</sup> M<sub>⊙</sub>, แกนขวา)</p>
+          <div class="gc-chart-legend">
+            <span class="gc-leg-item" data-leg="cyan"><i class="gc-sw"></i>อัตราเร็วรวม v<sub>tot</sub> (km/s)</span>
+            <span class="gc-leg-item" data-leg="orange"><i class="gc-sw is-dash"></i>v<sub>lum</sub></span>
+            <span class="gc-leg-item" data-leg="violet"><i class="gc-sw is-dash"></i>v<sub>DM</sub></span>
+            <span class="gc-leg-item" data-leg="emerald"><i class="gc-sw is-dash"></i>มวลภายใน M(&lt;r) (10<sup>10</sup> M<sub>⊙</sub>)</span>
+          </div>
           <canvas id="gcChartRotation" class="pl-chart-canvas"></canvas>
         </article>
         <article class="pl-chart-card">
           <h2>แผนภาพฮับเบิล &amp; มอดูลัสระยะทาง</h2>
           <div class="chart-formula" data-latex="v_{\text{rec}} = H_0 d_C,\; \mu = 5\log_{10}(d_L) + 25">v<sub>rec</sub> = H<sub>0</sub>d<sub>C</sub>, μ = 5log<sub>10</sub>(d<sub>L</sub>) + 25</div>
-          <p>เส้นทึบ = ความเร็วถอยห่าง v (พัน km/s) • เส้นประ = มอดูลัสระยะทาง μ (mag, แกนขวา)</p>
+          <div class="gc-chart-legend">
+            <span class="gc-leg-item" data-leg="cyan"><i class="gc-sw"></i>v<sub>rec</sub> (พัน km/s)</span>
+            <span class="gc-leg-item" data-leg="amber"><i class="gc-sw is-dash"></i>มอดูลัสระยะทาง μ (mag)</span>
+            <span class="gc-leg-item" data-leg="rose"><i class="gc-sw is-dash"></i>อัตราเร็วแสง c</span>
+          </div>
           <canvas id="gcChartHubble" class="pl-chart-canvas"></canvas>
         </article>
         <article class="pl-chart-card">
           <h2>สเปกตรัมวัตถุดำ CMB &amp; อุณหภูมิตาม z</h2>
           <div class="chart-formula" data-latex="T(z) = 2.7255(1+z)\text{ K},\; \lambda_{\text{peak}} = \frac{b}{T}">T(z) = 2.7255(1+z) K, λ<sub>peak</sub> = b/T</div>
-          <p>แกนล่าง = ความถี่ (GHz) • เส้นทึบ = ความเข้มรังสีสัมพัทธ์ B<sub>ν</sub> • ระบุค่า λ<sub>peak</sub> ปัจจุบัน</p>
+          <div class="gc-chart-legend">
+            <span class="gc-leg-item" data-leg="violet"><i class="gc-sw"></i>ความเข้มรังสีสัมพัทธ์ B<sub>ν</sub></span>
+            <span class="gc-leg-item" data-leg="cyan"><i class="gc-sw is-dash"></i>ค่า peak λ<sub>peak</sub> ปัจจุบัน</span>
+          </div>
           <canvas id="gcChartCmb" class="pl-chart-canvas"></canvas>
         </article>
         <article class="pl-chart-card">
           <h2>ตัวประกอบสเกล a(t) &amp; อัตราขยายตัว H(t)</h2>
-          <div class="chart-formula" data-latex="H(a) = H_0\sqrt{\Omega_m a^{-3} + \Omega_k a^{-2} + \Omega_\Lambda}">H(a) = H<sub>0</sub>√(Ω<sub>m</sub>a<sup>−3</sup> + Ω<sub>k</sub>a<sup>−2</sup> + Ω<sub>Λ</sub>)</div>
-          <p>เปรียบเทียบ 4 แบบจำลอง (ΛCDM, สสารล้วน, ยุบตัว, ว่างเปล่า) • แกนขวา = H(t) ปัจจุบัน</p>
+          <div class="chart-formula" data-latex="H(a) = H_0\sqrt{\Omega_m a^{-3} + \Omega_k a^{-2} + \Omega_{Λ}}">H(a) = H<sub>0</sub>√(Ω<sub>m</sub>a<sup>−3</sup> + Ω<sub>k</sub>a<sup>−2</sup> + Ω<sub>Λ</sub>)</div>
+          <div class="gc-chart-legend">
+            <span class="gc-leg-item" data-leg="cyan"><i class="gc-sw"></i>a(t) ปัจจุบัน</span>
+            <span class="gc-leg-item" data-leg="violet"><i class="gc-sw is-dash"></i>ΛCDM</span>
+            <span class="gc-leg-item" data-leg="amber"><i class="gc-sw is-dash"></i>สสารล้วน</span>
+            <span class="gc-leg-item" data-leg="orange"><i class="gc-sw is-dash"></i>ยุบตัว</span>
+            <span class="gc-leg-item" data-leg="emerald"><i class="gc-sw is-dash"></i>ว่างเปล่า / H(t)</span>
+          </div>
           <canvas id="gcChartFriedmann" class="pl-chart-canvas"></canvas>
         </article>
       </div>
@@ -604,7 +623,7 @@
 
   <script type="module">
     import { initAuroraSidebar, toggleColorMode } from './share/aurora-sidebar.js?v=13';
-    import { initGalaxiesCosmologyApp } from './js/app.js?v=1';
+    import { initGalaxiesCosmologyApp } from './js/app.js?v=2';
     initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode });
   </script>
 </body>

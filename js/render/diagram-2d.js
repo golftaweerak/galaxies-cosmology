@@ -15,14 +15,15 @@ import {
   solveGalaxyMorphology,
   generateGalaxyStarField,
   solveRotationCurvePoint,
-  sampleRotationCurve
-} from '../core/physics-galaxies.js?v=1';
+  sampleRotationCurve,
+  computeDifferentialAngularRate
+} from '../core/physics-galaxies.js?v=2';
 import {
   wavelengthToRgb,
   solveHubbleRedshift,
   computeShiftedSpectrum,
   solveComovingLattice
-} from '../core/physics-hubble.js?v=1';
+} from '../core/physics-hubble.js?v=2';
 import {
   COSMO_PRESETS,
   COSMIC_EPOCHS,
@@ -31,22 +32,23 @@ import {
   solveCosmicEpoch,
   solveCmbBlackbody,
   evaluateCmbAnisotropyField
-} from '../core/physics-cosmology.js?v=1';
+} from '../core/physics-cosmology.js?v=2';
 import {
   drawCleanLabel,
   labelCollisionGuard,
   measureCleanLabel
 } from '../../share/canvas-labels.js?v=13';
-import { getActiveParamSubview } from '../core/scenarios.js?v=1';
+import { getActiveParamSubview } from '../core/scenarios.js?v=2';
 import {
   ASTRO_IMAGE_MANIFEST,
   getAstroImage,
   buildCmbCompositeCanvas
-} from './astro-assets.js?v=1';
+} from './astro-assets.js?v=2';
 import {
   getProceduralGalaxyCanvas,
   drawSchematicHubbleIcon
-} from './galaxy-model.js?v=1';
+} from './galaxy-model.js?v=2';
+import { drawDeepSpaceBackdrop2D } from '../../share/realworld/astro-canvas-2d.js';
 
 const FONT_FAMILY = "'Sarabun', 'Kanit', 'Noto Sans Thai', sans-serif";
 
@@ -130,13 +132,25 @@ function getCmbColor(norm) {
  * except when opts.printWhite === true (Diagram PNG white-sheet export).
  */
 export function getPalette(_isDark = true, opts = {}) {
-  if (opts?.printWhite) {
+  const useLightCard = opts?.printWhite || opts?.uiDark === false || _isDark === false;
+  if (useLightCard) {
     return {
-      isSpaceDark: false,
-      bgTop: '#ffffff', bgBot: '#f8fafc', ink: '#0f172a', muted: 'rgba(51,65,85,0.92)',
-      accent: '#075985', accentStrong: '#0369a1', sun: '#d97706', green: '#047857',
-      amber: '#b45309', rose: '#be123c', violet: '#6d28d9', cardBg: '#f8fafc',
-      cardBorder: 'rgba(7,89,133,0.34)', halo: '#ffffffeb', grid: 'rgba(71,85,105,0.28)'
+      isSpaceDark: !opts?.printWhite,
+      bgTop: opts?.printWhite ? '#ffffff' : '#040814',
+      bgBot: opts?.printWhite ? '#f8fafc' : '#0a1428',
+      ink: '#0f172a',
+      muted: 'rgba(30,41,59,0.88)',
+      accent: '#075985',
+      accentStrong: '#0369a1',
+      sun: '#d97706',
+      green: '#047857',
+      amber: '#b45309',
+      rose: '#be123c',
+      violet: '#6d28d9',
+      cardBg: opts?.printWhite ? '#f8fafc' : 'rgba(248,250,252,0.95)',
+      cardBorder: 'rgba(7,89,133,0.34)',
+      halo: '#040814e0',
+      grid: 'rgba(71,85,105,0.28)'
     };
   }
   return {
@@ -160,47 +174,89 @@ function getInsetTopY(state) {
 }
 
 export function drawBackdrop(ctx, w, h, _isDark = true, opts = {}) {
-  const pal = getPalette(true, opts);
-  if (!pal.isSpaceDark) {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, w, h);
-    return;
-  }
+  drawDeepSpaceBackdrop2D(ctx, w, h, {
+    printWhite: Boolean(opts?.printWhite),
+    starCount: 105,
+    nebula: true
+  });
+}
 
-  // Deep-Space Observatory radial vignette (ALWAYS dark in BOTH Dark & Light UI modes!)
-  const g = ctx.createRadialGradient(w * 0.44, h * 0.48, Math.min(w, h) * 0.05, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.65);
-  g.addColorStop(0, '#0d1b36');
-  g.addColorStop(0.52, '#070f22');
-  g.addColorStop(1, '#030711');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
+/**
+ * Compact contextual NASA/ESA/JWST photo reference card (1B Bullet Cluster, 4A SMACS 0723).
+ * Safely skips drawing on narrow/split canvases or when it would collide with any HUD/inset.
+ */
+export function drawContextPhotoCard(ctx, w, h, assetKey, opts = {}) {
+  const state = opts.state || null;
+  if (state?._suppressRightInsets) return;
+  const xOffset = opts.xOffset || 0;
+  const topOffset = opts.topOffset || 0;
+  const bw = 232;
+  const bh = 90;
+  const by = getInsetTopY(state) + topOffset;
+  if (w < 680 || (state?.splitActive && w < 720) || by + bh > h - 108) return;
+  const bx = w - bw - 14;
+  const meta = ASTRO_IMAGE_MANIFEST[assetKey];
+  if (!meta) return;
+  const pal = getPalette(opts.uiDark ?? true, opts);
+  const img = getAstroImage(assetKey, triggerRedraw);
 
-  // Subtle ambient observatory nebula wisps
   ctx.save();
-  const neb1 = ctx.createRadialGradient(w * 0.22, h * 0.26, 8, w * 0.22, h * 0.26, Math.max(w, h) * 0.36);
-  neb1.addColorStop(0, 'rgba(56,189,248,0.08)');
-  neb1.addColorStop(0.55, 'rgba(99,102,241,0.035)');
-  neb1.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = neb1;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = pal.cardBg;
+  ctx.strokeStyle = pal.cardBorder;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(bx, by, bw, bh, 12);
+  ctx.fill();
+  ctx.stroke();
 
-  const neb2 = ctx.createRadialGradient(w * 0.78, h * 0.72, 8, w * 0.78, h * 0.72, Math.max(w, h) * 0.34);
-  neb2.addColorStop(0, 'rgba(139,92,246,0.075)');
-  neb2.addColorStop(0.55, 'rgba(14,165,233,0.03)');
-  neb2.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = neb2;
-  ctx.fillRect(0, 0, w, h);
+  const imgS = 68;
+  const ix = bx + 10;
+  const iy = by + 11;
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(ix, iy, imgS, imgS, 8);
+  ctx.clip();
+  ctx.fillStyle = '#040814';
+  ctx.fillRect(ix, iy, imgS, imgS);
+  if (img) ctx.drawImage(img, ix, iy, imgS, imgS);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(125,211,252,0.38)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.roundRect(ix, iy, imgS, imgS, 8);
+  ctx.stroke();
 
-  // Distant pinpoint background stars ONLY (strictly subtle behind photography — zero foreground snow!)
-  for (let i = 0; i < 95; i += 1) {
-    const sx = ((i * 211.7 + 31) % 997) / 997 * w;
-    const sy = ((i * 337.3 + 17) % 991) / 991 * h;
-    const sr = i % 11 === 0 ? 1.1 : (i % 4 === 0 ? 0.85 : 0.55);
-    const alpha = (0.16 + (i % 6) * 0.06).toFixed(2);
-    ctx.fillStyle = i % 17 === 0 ? `rgba(186,230,253,${alpha})` : `rgba(226,232,240,${alpha})`;
-    ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+  const tx = ix + imgS + 9;
+  const maxTw = bx + bw - 10 - tx;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = `700 9px ${FONT_FAMILY}`;
+  ctx.fillStyle = pal.accent;
+  ctx.fillText('ภาพถ่ายจริงเทียบ', tx, iy);
+  ctx.font = `700 9.6px ${FONT_FAMILY}`;
+  ctx.fillStyle = pal.ink;
+  ctx.fillText(meta.designation, tx, iy + 14, maxTw);
+  ctx.font = `500 8.2px ${FONT_FAMILY}`;
+  ctx.fillStyle = pal.muted;
+  ctx.fillText(meta.credit, tx, iy + 30, maxTw);
+  if (meta.featureTh) {
+    ctx.font = `500 8.4px ${FONT_FAMILY}`;
+    ctx.fillStyle = pal.accentStrong;
+    const words = meta.featureTh.split(' ');
+    let line = '';
+    let yy = iy + 46;
+    for (const wd of words) {
+      const cand = line ? `${line} ${wd}` : wd;
+      if (ctx.measureText(cand).width > maxTw && line) {
+        ctx.fillText(line, tx, yy, maxTw);
+        yy += 11;
+        line = wd;
+      } else line = cand;
+    }
+    if (line && yy < by + bh - 8) ctx.fillText(line, tx, yy, maxTw);
   }
   ctx.restore();
+  recordGcOverlayRect({ kind: 'hud', text: `PhotoRef:${assetKey}`, x: bx, y: by, w: bw, h: bh, priority: 9 }, xOffset);
 }
 
 function drawArrow2D(ctx, x1, y1, x2, y2, color, lineWidth = 2.0, headLen = 8) {
@@ -280,7 +336,8 @@ function drawFeatheredAstroDisc(ctx, img, cx, cy, radius, spinRad = 0, alpha = 0
  *  - Top: Clean, verified REAL NASA/ESA/ESO telescope photograph (loaded ONLY for active galaxy!)
  *  - Bottom: Crisp schematic Interactive Hubble Tuning Fork (0 KB network wait, clickable!)
  */
-export function drawTuningForkInset(ctx, w, h, morph, _isDark = true, xOffset = 0, state = null, opts = {}) {
+export function drawTuningForkInset(ctx, w, h, morph, isDark = true, xOffset = 0, state = null, opts = {}) {
+  if (state?._suppressRightInsets) return;
   const isWide = w >= 760 && !state?.splitActive;
   const bw = isWide ? 290 : 214;
   const by = getInsetTopY(state);
@@ -399,7 +456,8 @@ export function drawTuningForkInset(ctx, w, h, morph, _isDark = true, xOffset = 
   recordGcOverlayRect({ kind: 'hud', text: 'TuningFork', x: bx, y: by, w: bw, h: bh, priority: 10 }, xOffset);
 }
 
-export function drawSpectrumInset(ctx, w, h, z, _isDark = true, xOffset = 0, state = null, opts = {}) {
+export function drawSpectrumInset(ctx, w, h, z, isDark = true, xOffset = 0, state = null, opts = {}) {
+  if (state?._suppressRightInsets) return;
   const bw = Math.min(284, Math.max(212, w * 0.31));
   const bh = 152;
   if (!canShowCornerInset(w, h, bh, state)) return;
@@ -547,10 +605,11 @@ export function drawCmbColorbar(ctx, w, h, includeDipole, state = null, opts = {
   recordGcOverlayRect({ kind: 'hud', text: 'CmbColorbar', x: bx - 12, y: by - 15, w: cw + 24, h: 38, priority: 9 });
 }
 
-export function drawBlackbodyInset(ctx, w, h, cmb, _isDark = true, xOffset = 0, state = null, opts = {}) {
+export function drawBlackbodyInset(ctx, w, h, cmb, isDark = true, xOffset = 0, state = null, opts = {}) {
+  if (state?._suppressRightInsets) return;
   const bw = 232; const bh = 142;
   if (!canShowCornerInset(w, h, bh, state)) return;
-  const pal = getPalette(true, opts);
+  const pal = getPalette(isDark, opts);
   const bx = w - bw - 14;
   const by = getInsetTopY(state);
   ctx.save();
@@ -594,10 +653,11 @@ export function drawBlackbodyInset(ctx, w, h, cmb, _isDark = true, xOffset = 0, 
   recordGcOverlayRect({ kind: 'hud', text: 'BlackbodyInset', x: bx, y: by, w: bw, h: bh, priority: 10 }, xOffset);
 }
 
-export function drawOmegaBreakdownInset(ctx, w, h, cs, _isDark = true, xOffset = 0, state = null, opts = {}) {
+export function drawOmegaBreakdownInset(ctx, w, h, cs, isDark = true, xOffset = 0, state = null, opts = {}) {
+  if (state?._suppressRightInsets) return;
   const bw = 232; const bh = 116;
   if (!canShowCornerInset(w, h, bh, state)) return;
-  const pal = getPalette(true, opts);
+  const pal = getPalette(isDark, opts);
   const bx = w - bw - 14;
   const by = getInsetTopY(state);
   ctx.save();
@@ -613,18 +673,22 @@ export function drawOmegaBreakdownInset(ctx, w, h, cs, _isDark = true, xOffset =
     return clean.toFixed(2);
   };
   const items = [
-    ['สสาร Ωm', cs.omegaM, pal.amber, false],
-    ['พลังงานมืด ΩΛ', cs.omegaL, pal.accentStrong, false],
-    ['ความโค้ง Ωk', cs.omegaK, cs.omegaK < -0.02 ? pal.rose : pal.green, true]
+    ['สสาร Ω', 'm', cs.omegaM, pal.amber, false],
+    ['พลังงานมืด Ω', 'Λ', cs.omegaL, pal.accentStrong, false],
+    ['ความโค้ง Ω', 'k', cs.omegaK, cs.omegaK < -0.02 ? pal.rose : pal.green, true]
   ];
   const zeroX = bx + 124;
   const maxPosW = bx + bw - 52 - zeroX;
   const maxNegW = 36;
-  items.forEach(([lbl, val, col, isSigned], idx) => {
+  items.forEach(([lbl, subCh, val, col, isSigned], idx) => {
     const yy = by + 36 + idx * 25;
     const cleanVal = Math.abs(val) < 0.002 ? 0 : val;
-    ctx.font = `600 9.2px ${FONT_FAMILY}`; ctx.fillStyle = pal.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.font = `600 9.6px ${FONT_FAMILY}`; ctx.fillStyle = pal.muted; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(lbl, bx + 10, yy);
+    const lblW = ctx.measureText(lbl).width;
+    ctx.font = `600 7.4px ${FONT_FAMILY}`;
+    ctx.fillText(subCh, bx + 10 + lblW + 0.5, yy + 3);
+    ctx.font = `600 9.2px ${FONT_FAMILY}`;
     if (isSigned) {
       ctx.strokeStyle = 'rgba(203,213,225,0.45)'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(zeroX, yy - 8); ctx.lineTo(zeroX, yy + 8); ctx.stroke();
@@ -644,12 +708,13 @@ export function drawOmegaBreakdownInset(ctx, w, h, cs, _isDark = true, xOffset =
   recordGcOverlayRect({ kind: 'hud', text: 'OmegaInset', x: bx, y: by, w: bw, h: bh, priority: 10 }, xOffset);
 }
 
-export function drawRotMiniInset(ctx, w, h, state, _isDark = true, xOffset = 0, opts = {}) {
+export function drawRotMiniInset(ctx, w, h, state, isDark = true, xOffset = 0, opts = {}) {
+  if (state?._suppressRightInsets) return;
   // Avoid duplicating the exact same rotation curve when the DOM mini-chart is already expanded
   if (state?._miniChartExpanded) return;
   const bw = 224; const bh = 128;
   if (!canShowCornerInset(w, h, bh, state)) return;
-  const pal = getPalette(true, opts);
+  const pal = getPalette(isDark, opts);
   const pt = solveRotationCurvePoint({ rKpc: state.probeRKpc, diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter });
   const bx = w - bw - 14;
   const by = getInsetTopY(state);
@@ -693,7 +758,7 @@ export function drawRotMiniInset(ctx, w, h, state, _isDark = true, xOffset = 0, 
 }
 
 function renderMode1A(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const morph = solveGalaxyMorphology({ hubbleType: state.hubbleType, bulgeFrac: state.bulgeFrac, armPitchDeg: state.armPitchDeg, barStrength: state.barStrength });
   const cx = w >= 760 && !state?.splitActive ? w * 0.35 : w * 0.44;
   const cy = h * 0.54;
@@ -702,10 +767,11 @@ function renderMode1A(ctx, w, h, state, isDark, xOffset, opts) {
 
   // Razor-sharp Parametric Observatory Galaxy Model driven live by (hubbleType, bulgeFrac, armPitchDeg, barStrength)!
   const modelCanvas = getProceduralGalaxyCanvas(morph, 512);
+  // CCW rotation (-spin) guarantees trailing logarithmic spiral arms matching 3D!
   if (modelCanvas) {
     ctx.save();
     ctx.translate(cx, cy);
-    if (morph.family === 'spiral' || morph.family === 'barred') ctx.rotate(spin * 0.45);
+    if (morph.family === 'spiral' || morph.family === 'barred') ctx.rotate(-spin * 0.45);
     ctx.drawImage(modelCanvas, -rScale * 1.15, -rScale * 1.15, rScale * 2.30, rScale * 2.30);
     ctx.restore();
   } else {
@@ -753,7 +819,7 @@ function renderMode1A(ctx, w, h, state, isDark, xOffset, opts) {
     ctx.restore();
     const sunAng = 0.95 + spin * 0.45;
     const sunX = cx + sunR * Math.cos(sunAng);
-    const sunY = cy + sunR * Math.sin(sunAng);
+    const sunY = cy - sunR * Math.sin(sunAng);
     ctx.fillStyle = pal.sun;
     ctx.beginPath(); ctx.arc(sunX, sunY, 5.4, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = '#040814'; ctx.lineWidth = 1.4; ctx.stroke();
@@ -764,16 +830,18 @@ function renderMode1A(ctx, w, h, state, isDark, xOffset, opts) {
 }
 
 function renderMode1B(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
-  const pt = solveRotationCurvePoint({ rKpc: state.probeRKpc, diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter });
+  const pal = getPalette(true, opts);
+  const rotParams = { diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter };
+  const pt = solveRotationCurvePoint({ rKpc: state.probeRKpc, ...rotParams });
   const cx = w * 0.39; const cy = h * 0.54;
   const rScale = Math.min(w * 0.28, h * 0.34);
   const spin = state.galaxySpinRad || 0;
+  const showDmHalo = Boolean(state.layers?.showHalo !== false && state.includeDarkMatter && (state.dmHaloMass12 || 0) > 0.01);
 
-  if (state.includeDarkMatter && state.layers?.showHalo) {
+  if (showDmHalo) {
     const hg = ctx.createRadialGradient(cx, cy, rScale * 0.14, cx, cy, rScale * 1.32);
     hg.addColorStop(0, 'rgba(99,102,241,0.34)');
-    hg.addColorStop(0.58, 'rgba(139,92,246,0.22)');
+    hg.addColorStop(0.58, 'rgba(56,189,248,0.22)');
     hg.addColorStop(1, 'rgba(56,189,248,0)');
     ctx.fillStyle = hg;
     ctx.beginPath(); ctx.arc(cx, cy, rScale * 1.32, 0, Math.PI * 2); ctx.fill();
@@ -781,48 +849,58 @@ function renderMode1B(ctx, w, h, state, isDark, xOffset, opts) {
 
   const mwImg = getAstroImage('SBbc', triggerRedraw);
   if (mwImg) {
-    drawFeatheredAstroDisc(ctx, mwImg, cx, cy, rScale, spin * (state.includeDarkMatter ? 0.38 : 0.18), 0.96);
+    // Rotate CCW (-spin) so trailing spiral arms match velocity vectors
+    drawFeatheredAstroDisc(ctx, mwImg, cx, cy, rScale, -spin * (showDmHalo ? 0.32 : 0.18), 0.96);
   }
 
-  // 6 luminous tracer stars orbiting at physical ω(r) = v(r)/r (ZERO coarse white snow!)
-  for (let idx = 0; idx < 6; idx += 1) {
-    const rKpc = 4 + idx * 4;
-    const tp = solveRotationCurvePoint({ rKpc, diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter });
-    const frac = rKpc / 24;
-    const rr = frac * rScale;
-    const ang = idx * 1.05 + spin * (tp.vTotKms / Math.max(4, rKpc)) * 0.032;
+  // 5 luminous tracer stars orbiting CCW at physical ω(r) = v(r)/r + tangent velocity arrows
+  const testRadii = [4, 9, 14, 19, 24];
+  for (let idx = 0; idx < testRadii.length; idx += 1) {
+    const rKpc = testRadii[idx];
+    const tp = solveRotationCurvePoint({ rKpc, ...rotParams });
+    const rr = (rKpc / 24) * rScale;
+    const ang = idx * 1.24 + spin * computeDifferentialAngularRate(rKpc, rotParams) * 0.032;
     const tx = cx + rr * Math.cos(ang);
-    const ty = cy + rr * Math.sin(ang);
-    const aura = ctx.createRadialGradient(tx, ty, 0.5, tx, ty, 9);
+    const ty = cy - rr * Math.sin(ang);
+    if (state.layers?.showVectors) {
+      const len = Math.min(rr * 0.72, Math.max(14, (tp.vTotKms / 250) * 32));
+      drawArrow2D(ctx, tx, ty, tx - Math.sin(ang) * len, ty - Math.cos(ang) * len, idx >= 2 ? pal.accentStrong : pal.amber, 1.8, 6);
+    }
+    const aura = ctx.createRadialGradient(tx, ty, 0.5, tx, ty, 8);
     aura.addColorStop(0, 'rgba(224,242,254,0.95)');
     aura.addColorStop(0.45, 'rgba(56,189,248,0.45)');
     aura.addColorStop(1, 'rgba(56,189,248,0)');
     ctx.fillStyle = aura;
-    ctx.beginPath(); ctx.arc(tx, ty, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, ty, 8, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(tx, ty, 2.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(tx, ty, 2.2, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Probe ring & slim emerald velocity vector
+  // Orbiting probe ring & slim emerald CCW tangent velocity vector
   const pFrac = Math.min(1.18, state.probeRKpc / 24);
-  const prX = cx + pFrac * rScale;
-  ctx.save(); ctx.strokeStyle = pal.amber; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.4;
-  ctx.beginPath(); ctx.arc(cx, cy, pFrac * rScale, 0, Math.PI * 2); ctx.stroke();
+  const pR = pFrac * rScale;
+  const pAng = 0.55 + spin * computeDifferentialAngularRate(state.probeRKpc, rotParams) * 0.032;
+  const prX = cx + pR * Math.cos(pAng);
+  const prY = cy - pR * Math.sin(pAng);
+  ctx.save(); ctx.strokeStyle = showDmHalo ? pal.green : pal.amber; ctx.setLineDash([4, 3]); ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(cx, cy, pR, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = pal.sun; ctx.beginPath(); ctx.arc(prX, cy, 4.6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = pal.sun; ctx.beginPath(); ctx.arc(prX, prY, 4.6, 0, Math.PI * 2); ctx.fill();
   if (state.layers?.showVectors) {
-    drawArrow2D(ctx, prX, cy, prX, cy - Math.max(20, pt.vTotKms * 0.24), pal.green, 2.2, 8);
+    const pLen = Math.min(pR * 0.78, Math.max(18, (pt.vTotKms / 250) * 38));
+    drawArrow2D(ctx, prX, prY, prX - Math.sin(pAng) * pLen, prY - Math.cos(pAng) * pLen, pal.green, 2.2, 8);
   }
 
   drawRotMiniInset(ctx, w, h, state, isDark, xOffset, opts);
+  drawContextPhotoCard(ctx, w, h, 'darkMatter', { state, xOffset, topOffset: 158, uiDark: isDark, printWhite: opts?.printWhite });
   drawLabeledList(ctx, [
-    { text: state.includeDarkMatter ? 'กลดสสารมืด NFW เปิด' : 'เฉพาะมวลที่มองเห็น (Keplerian)', x: cx, y: Math.max(78, cy - rScale * 1.15), color: state.includeDarkMatter ? pal.accent : pal.amber, fontWeight: 700, priority: 3 },
-    { text: `v(${pt.rKpc.toFixed(0)} kpc) = ${Math.round(pt.vTotKms)} km/s`, x: prX, y: cy - Math.max(28, pt.vTotKms * 0.24) - 10, color: pal.green, fontSize: 10.5 }
+    { text: showDmHalo ? 'กลดสสารมืด NFW เปิด' : 'เฉพาะมวลที่มองเห็น (Keplerian)', x: cx, y: Math.max(78, cy - rScale * 1.15), color: showDmHalo ? pal.accent : pal.amber, fontWeight: 700, priority: 3 },
+    { text: `v(${pt.rKpc.toFixed(0)} kpc) = ${Math.round(pt.vTotKms)} km/s`, x: prX, y: prY - 18, color: pal.green, fontSize: 10.5 }
   ], w, h, state, isDark, xOffset, opts);
 }
 
 function renderMode2A(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const lat = solveComovingLattice({ scaleFactorA: state.latticeScaleA, h0: state.h0, observerIdx: state.observerIdx });
   const cx = w * 0.5; const cy = h * 0.54;
   const sc = Math.min(w, h) * 0.145;
@@ -869,7 +947,7 @@ function renderMode2A(ctx, w, h, state, isDark, xOffset, opts) {
 }
 
 function renderMode2B(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const hb = solveHubbleRedshift({ z: state.redshiftZ, h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
 
   // Composite real Hubble Ultra Deep Field backdrop softly behind sightline
@@ -925,7 +1003,7 @@ function renderMode2B(ctx, w, h, state, isDark, xOffset, opts) {
 }
 
 function renderMode3A(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const ep = solveCosmicEpoch(state.logTimeSec);
   const x0 = w * 0.14; const x1 = w * 0.88; const cy = h * 0.54;
   const maxR = Math.min(h * 0.28, 128);
@@ -1073,7 +1151,7 @@ function getCmbMollweideCanvas(cw, ch, includeDipole) {
 }
 
 function renderMode3B(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const cmb = solveCmbBlackbody({ z: state.cmbZ, includeDipole: state.includeDipole });
   const mw = Math.min(w * 0.52, 360);
   const mh = mw * 0.50;
@@ -1098,7 +1176,7 @@ function renderMode3B(ctx, w, h, state, isDark, xOffset, opts) {
 }
 
 function renderMode4A(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
   const cx = w * 0.42; const cy = h * 0.54;
   const r = Math.min(w * 0.28, h * 0.30);
@@ -1134,10 +1212,11 @@ function renderMode4A(ctx, w, h, state, isDark, xOffset, opts) {
     { text: `ผลรวมมุมสามเหลี่ยม Σθ ≈ ${cs.triangleSumDeg.toFixed(1)}°`, x: cx, y: cy + r * 0.72, color: pal.amber, fontSize: 11 }
   ], w, h, state, isDark, xOffset, opts);
   drawOmegaBreakdownInset(ctx, w, h, cs, isDark, xOffset, state, opts);
+  drawContextPhotoCard(ctx, w, h, 'friedmann', { state, xOffset, topOffset: 128, uiDark: isDark, printWhite: opts?.printWhite });
 }
 
 function renderMode4B(ctx, w, h, state, isDark, xOffset, opts) {
-  const pal = getPalette(isDark, opts);
+  const pal = getPalette(true, opts);
   const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
   const hist = integrateScaleFactorHistory({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL, tSpanFutureGyr: 22, steps: 96 });
   const idx = Math.min(hist.points.length - 1, Math.max(0, Math.floor((state.cosmicTimeFrac || 0.35) * (hist.points.length - 1))));
@@ -1162,6 +1241,7 @@ function renderMode4B(ctx, w, h, state, isDark, xOffset, opts) {
     { text: `t = ${curPt.tGyr.toFixed(1)} Gyr • a = ${curPt.a.toFixed(2)}`, x: cx, y: cy + box * 0.5 + 18, color: pal.amber, fontSize: 11 }
   ], w, h, state, isDark, xOffset, opts);
   drawOmegaBreakdownInset(ctx, w, h, cs, isDark, xOffset, state, opts);
+  drawContextPhotoCard(ctx, w, h, 'friedmann', { state, xOffset, topOffset: 128, uiDark: isDark, printWhite: opts?.printWhite });
 }
 
 export function renderDiagram2D(ctx, w, h, state, isDark = true, opts = {}) {

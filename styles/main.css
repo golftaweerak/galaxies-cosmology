@@ -97,12 +97,29 @@ body.is-charts-mode #gcControlDock {
   font-family: var(--gg-font-body);
   font-size: 0.76rem;
   font-weight: 600;
-  color: var(--text-main);
-  background: rgba(15, 23, 42, 0.05);
-  border: 1px solid rgba(15, 23, 42, 0.14);
+  color: #0c4a6e;
+  background: rgba(7, 89, 133, 0.08);
+  border: 1px solid rgba(7, 89, 133, 0.24);
   cursor: pointer;
   white-space: nowrap;
   min-height: 34px;
+}
+html[data-color-mode="light"]:not(.dark) .gc-jump-btn {
+  color: #0c4a6e !important;
+  background: rgba(7, 89, 133, 0.09) !important;
+  border-color: rgba(7, 89, 133, 0.26) !important;
+}
+html[data-color-mode="light"]:not(.dark) .gc-jump-btn:hover,
+html[data-color-mode="light"]:not(.dark) .gc-jump-btn.is-active {
+  color: #082f49 !important;
+  background: rgba(7, 89, 133, 0.20) !important;
+  border-color: rgba(7, 89, 133, 0.45) !important;
+}
+html[data-color-mode="light"]:not(.dark) .gg-sidebar-close,
+html[data-color-mode="light"]:not(.dark) .gg-sidebar-collapse {
+  color: #0f172a !important;
+  background: rgba(15, 23, 42, 0.06) !important;
+  border-color: rgba(15, 23, 42, 0.16) !important;
 }
 html.dark .gc-jump-btn,
 html[data-color-mode="dark"] .gc-jump-btn {
@@ -147,6 +164,12 @@ html[data-color-mode="dark"] .gc-readout-pill {
   color: #e2e8f0;
 }
 
+.pl-q-lbl {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  white-space: nowrap;
+}
 .pl-quick-item label {
   display: flex;
   align-items: center;
@@ -233,3 +256,67 @@ html:not(.gg-embed-mode) #gcTouchOrbitBtn {
     display: none !important;
   }
 }
+
+/* AI Studio-style projected 1A callout capsules (DOM overlay => PillRects: 0 on canvas!) */
+.gc-callout-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+.gc-callout-badge {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  background: rgba(6, 11, 26, 0.80);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  color: #f1f5f9;
+  font-family: var(--gg-font-body);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+/* Color-matched high-contrast chart legends (Dark & Light WCAG AA >= 4.5:1) */
+.gc-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 4px 0 8px;
+  font-size: 0.80rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.gc-leg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.gc-sw {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2.5px solid currentColor;
+  flex-shrink: 0;
+}
+.gc-sw.is-dash {
+  border-top-style: dashed;
+}
+.gc-leg-item[data-leg="cyan"] { color: #38bdf8; }
+.gc-leg-item[data-leg="orange"] { color: #fb923c; }
+.gc-leg-item[data-leg="violet"] { color: #c084fc; }
+.gc-leg-item[data-leg="emerald"] { color: #34d399; }
+.gc-leg-item[data-leg="amber"] { color: #fbbf24; }
+.gc-leg-item[data-leg="rose"] { color: #fb7185; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="cyan"] { color: #0369a1; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="orange"] { color: #c2410c; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="violet"] { color: #6d28d9; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="emerald"] { color: #047857; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="amber"] { color: #b45309; }
+html[data-color-mode="light"]:not(.dark) .gc-leg-item[data-leg="rose"] { color: #be123c; }

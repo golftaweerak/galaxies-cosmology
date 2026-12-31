@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'galaxies-cosmology-';
-const CACHE_NAME = 'galaxies-cosmology-v1';
+const CACHE_NAME = 'galaxies-cosmology-v2';
 
 const PRECACHE_URLS = [
   './',
@@ -36,6 +36,10 @@ const PRECACHE_URLS = [
   './share/realworld/physics-lab-core.js',
   './share/realworld/physics-solvers.js',
   './share/realworld/tikz-diagram-core.js',
+  './share/realworld/luminous-corona-kit.js',
+  './share/realworld/trajectory-ribbons-3d.js',
+  './share/realworld/astro-canvas-2d.js',
+  './share/realworld/solar-system-atlas.js',
   './share/fonts/kanit-500-thai.woff2',
   './share/fonts/kanit-500-latin.woff2',
   './share/fonts/kanit-600-thai.woff2',
@@ -56,18 +60,24 @@ const PRECACHE_URLS = [
 const ASTRO_IMAGE_URLS = [
   './assets/astro/e0_m87.webp',
   './assets/astro/e4_m49.webp',
-  './assets/astro/e7_ngc3115.webp',
+  './assets/astro/e7_m110.webp',
   './assets/astro/s0_ngc5866.webp',
   './assets/astro/sa_m104.webp',
-  './assets/astro/sb_m81.webp',
+  './assets/astro/sb_m31.webp',
   './assets/astro/sc_m101.webp',
-  './assets/astro/sba_ngc1291.webp',
+  './assets/astro/sba_ngc4314.webp',
   './assets/astro/sbb_ngc1300.webp',
   './assets/astro/sbc_ngc1365.webp',
   './assets/astro/irr_lmc.webp',
   './assets/astro/milky_way_spitzer.webp',
-  './assets/astro/deep_field_hudf.webp',
-  './assets/astro/cmb_planck_wmap.webp'
+  './assets/astro/dm_bullet.webp',
+  './assets/astro/hubble_udf.webp',
+  './assets/astro/cmb_planck.webp',
+  './assets/astro/cmb_planck_eq.webp',
+  './assets/astro/lensing_smacs.webp',
+  './assets/astro/m51_whirlpool.webp',
+  './share/assets/planets/earth_day.webp',
+  './share/assets/planets/earth_night.webp'
 ];
 
 function isCodeAsset(pathname) {

@@ -51,12 +51,66 @@ function seededRandom(seed = 1337) {
 }
 
 /**
- * Natural 1:1 turntable pointer drag (dx > 0 rotates front right, pitch clamped [8, 82]).
+ * Natural 1:1 turntable pointer drag (dx > 0 rotates front right, pitch clamped [-45, 82]).
  */
 export function applyTurntableDrag(cam, dx, dy) {
   const nextYaw = (((cam.yawDeg ?? 0) - dx * 0.35) % 360 + 360) % 360;
-  const nextPitch = clamp((cam.pitchDeg ?? 32) + dy * 0.28, 8, 82);
+  const nextPitch = clamp((cam.pitchDeg ?? 32) + dy * 0.28, -45, 82);
   return { yawDeg: nextYaw, pitchDeg: nextPitch };
+}
+
+/**
+ * Infer the closest textbook Hubble Tuning Fork class from live morphology sliders.
+ * Pure, deterministic, DOM-free helper synced with slider drag in Mode 1A.
+ */
+export function inferHubbleTypeFromParams({
+  hubbleType = 'Sa',
+  bulgeFrac = 0.34,
+  armPitchDeg = 14,
+  barStrength = 0
+} = {}) {
+  const b = clamp(Number(bulgeFrac) || 0, 0.05, 0.98);
+  const p = clamp(Number(armPitchDeg) || 0, 0, 38);
+  const bar = clamp(Number(barStrength) || 0, 0, 1);
+  const cur = String(hubbleType || 'Sa');
+
+  // Elliptical branch: transition out if user opens spiral arms or builds a bar
+  if (cur === 'E0' || cur === 'E4' || cur === 'E7') {
+    if (p < 6 && bar < 0.35) {
+      if (b >= 0.93) return 'E0';
+      if (b >= 0.78) return 'E4';
+      return 'E7';
+    }
+  }
+
+  // Irregular branch: stay Irr only while arms/bar/bulge stay low
+  if (cur === 'Irr' && p < 6 && bar < 0.35 && b < 0.45) {
+    return 'Irr';
+  }
+
+  // Lenticular S0: tight/absent arms, no strong bar, prominent bulge
+  if (p < 4 && bar < 0.35 && b >= 0.55) {
+    return 'S0';
+  }
+
+  const isBarred = bar >= 0.35;
+
+  // Preserve Milky Way SBbc inside its neighborhood
+  if (cur === 'SBbc' && isBarred && p >= 11 && p <= 19 && b >= 0.18 && b <= 0.36) {
+    return 'SBbc';
+  }
+
+  // Tightly wound arms + large bulge -> a
+  if ((p < 14 && b >= 0.42) || p < 11) {
+    return isBarred ? 'SBa' : 'Sa';
+  }
+
+  // Widely open arms + smaller bulge -> c
+  if (p > 24 || (p >= 20 && b <= 0.24)) {
+    return isBarred ? 'SBc' : 'Sc';
+  }
+
+  return isBarred ? 'SBb' : 'Sb';
 }
 
 /**
@@ -289,4 +343,26 @@ export function sampleRotationCurve(params = {}, { rMinKpc = 0.5, rMaxKpc = 30.0
     pts.push(solveRotationCurvePoint({ ...params, rKpc }));
   }
   return pts;
+}
+
+/**
+ * Exact logarithmic spiral angle for strictly TRAILING arms.
+ * When a galaxy rotates CCW (angle decreasing in Three.js XZ or 2D Canvas),
+ * outer radii lag behind inner radii by ln(r / rStart) / tan(pitch).
+ */
+export function evaluateTrailingSpiralAngle(r, rStart, pitchDeg = 14, baseAngle = 0, ccwSign = 1) {
+  const rr = Math.max(1e-4, Number(r) || 1);
+  const r0 = Math.max(1e-4, Number(rStart) || 1);
+  const pitchRad = clamp((Number(pitchDeg) || 14) * DEG2RAD, 0.10, 0.72);
+  const ratio = Math.max(1.0, rr / r0);
+  return baseAngle + (ccwSign >= 0 ? 1 : -1) * (Math.log(ratio) / Math.tan(pitchRad));
+}
+
+/**
+ * Relative differential angular velocity ω(r) = v(r) / max(2, r) used to drive
+ * physically consistent shear rotation across both 3D & 2D galaxy views.
+ */
+export function computeDifferentialAngularRate(rKpc, params = {}) {
+  const pt = solveRotationCurvePoint({ ...params, rKpc });
+  return pt.vTotKms / Math.max(2.0, pt.rKpc);
 }

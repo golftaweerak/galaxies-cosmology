@@ -6,31 +6,32 @@
  * click-any-galaxy observer shift (2A), throttled aria-live DOM updates, keyboard & compare-pane scoping.
  */
 
-import { HUBBLE_TYPES, applyTurntableDrag, solveGalaxyMorphology, solveRotationCurvePoint } from './core/physics-galaxies.js?v=1';
-import { solveHubbleRedshift, solveComovingLattice } from './core/physics-hubble.js?v=1';
-import { COSMO_PRESETS, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './core/physics-cosmology.js?v=1';
+import { HUBBLE_TYPES, applyTurntableDrag, inferHubbleTypeFromParams, solveGalaxyMorphology, solveRotationCurvePoint } from './core/physics-galaxies.js?v=2';
+import { solveHubbleRedshift, solveComovingLattice } from './core/physics-hubble.js?v=2';
+import { COSMO_PRESETS, integrateScaleFactorHistory, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './core/physics-cosmology.js?v=2';
 import {
   GC_BRIDGE_SCHEMA,
   QUICK_SCENARIOS,
   GLOSSARY_TERMS,
   getActiveParamSubview,
   computeDynamicMechanismSummary
-} from './core/scenarios.js?v=1';
+} from './core/scenarios.js?v=2';
 import {
   createInitialState,
   LAB_MISSIONS,
   canUnlockMissionSolve,
   evaluateMission
-} from './core/missions.js?v=1';
-import { renderDiagram2D, hitTestLattice2D, hitTestTuningFork, setDiagram2DRedrawCallback } from './render/diagram-2d.js?v=1';
+} from './core/missions.js?v=2';
+import { renderDiagram2D, hitTestLattice2D, hitTestTuningFork, setDiagram2DRedrawCallback } from './render/diagram-2d.js?v=2';
 import {
   renderCosmology3D,
+  hideCosmologyCallouts,
   setCosmology3DRedrawCallback,
   projectLatticeHitTargets,
   disposeCosmology3D
-} from './render/diorama-cosmology-3d.js?v=1';
-import { renderMiniChart } from './render/mini-chart.js?v=1';
-import { renderLiveCharts } from './render/charts.js?v=1';
+} from './render/diorama-cosmology-3d.js?v=2';
+import { renderMiniChart } from './render/mini-chart.js?v=2';
+import { renderLiveCharts } from './render/charts.js?v=2';
 import { renderStaticMath, texToHtml } from '../share/math-core.js?v=13';
 import { parseSimBridgeParams } from '../share/sim-bridge.js?v=13';
 import { attachSharedLabControls, initPhysicsGoldenUx, syncCameraHintTip } from '../share/physics-lab-shell.js?v=13';
@@ -325,6 +326,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
   function renderFrame() {
     const dark = isDarkMode();
     if (state.activeMode === 'charts') {
+      hideCosmologyCallouts();
       renderLiveCharts(state, dark);
       return;
     }
@@ -339,14 +341,18 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     state._miniChartExpanded = Boolean(miniCard && !miniCard.hidden && !miniCard.classList.contains('is-collapsed') && !isEmbed);
 
     if (state.viewMode === 'diagram' || webglFellBack) {
+      hideCosmologyCallouts();
       renderDiagram2D(ctx, w, h, state, dark);
     } else if (state.viewMode === 'compare') {
       const half = Math.floor(w * 0.5);
+      state._suppressRightInsets = true;
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, half, h); ctx.clip();
       const res = renderCosmology3D(ctx, half, h, state, cam, dark);
       ctx.restore();
+      state._suppressRightInsets = false;
       if (res?.fellBack) {
+        hideCosmologyCallouts();
         apply2DFallbackUi();
         renderDiagram2D(ctx, w, h, state, dark);
       } else {
@@ -360,8 +366,10 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
         ctx.beginPath(); ctx.moveTo(half, 0); ctx.lineTo(half, h); ctx.stroke();
       }
     } else {
+      state._suppressRightInsets = false;
       const res = renderCosmology3D(ctx, w, h, state, cam, dark);
       if (res?.fellBack) {
+        hideCosmologyCallouts();
         apply2DFallbackUi();
         renderDiagram2D(ctx, w, h, state, dark);
       }
@@ -378,6 +386,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
   function updateReadoutsAndHud({ fromAnimation = false } = {}) {
     const sub = getActiveParamSubview(state);
     const setVal = (id, text) => { const el = document.getElementById(id); if (el && el.textContent !== text) el.textContent = text; };
+    const setHtml = (id, html) => { const el = document.getElementById(id); if (el && el.innerHTML !== html) el.innerHTML = html; };
     const setIn = (id, val) => { const el = document.getElementById(id); if (el && document.activeElement !== el) el.value = String(val); };
 
     const morph = solveGalaxyMorphology({ hubbleType: state.hubbleType, bulgeFrac: state.bulgeFrac, armPitchDeg: state.armPitchDeg, barStrength: state.barStrength });
@@ -404,7 +413,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     const hb = solveHubbleRedshift({ z: state.redshiftZ, h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
     setIn('slRedshiftZ', state.redshiftZ); setVal('slRedshiftZVal', state.redshiftZ.toFixed(2));
     setIn('slH02B', state.h0); setVal('slH02BVal', state.h0.toFixed(1));
-    setVal('gc2BReadout', `dL = ${Math.round(hb.dLumMpc).toLocaleString()} Mpc • μ = ${hb.muMag.toFixed(1)} mag${hb.isSuperluminal ? ' • v > c' : ''}`);
+    setHtml('gc2BReadout', `<i>d</i><sub>L</sub> = ${Math.round(hb.dLumMpc).toLocaleString()} Mpc • μ = ${hb.muMag.toFixed(1)} mag${hb.isSuperluminal ? ' • <i>v</i> &gt; <i>c</i>' : ''}`);
 
     const ep = solveCosmicEpoch(state.logTimeSec);
     setIn('slLogTime', state.logTimeSec); setVal('slLogTimeVal', state.logTimeSec.toFixed(2));
@@ -414,7 +423,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     if (dipChk) dipChk.checked = Boolean(state.includeDipole);
     const cmb = solveCmbBlackbody({ z: state.cmbZ, includeDipole: state.includeDipole });
     setIn('slCmbZ', state.cmbZ); setVal('slCmbZVal', String(Math.round(state.cmbZ)));
-    setVal('gc3BReadout', `T = ${cmb.tempK.toFixed(cmb.z > 1 ? 0 : 3)} K • νpeak ≈ ${Math.round(cmb.freqPeakGHz)} GHz`);
+    setHtml('gc3BReadout', `<i>T</i> = ${cmb.tempK.toFixed(cmb.z > 1 ? 0 : 3)} K • ν<sub>peak</sub> ≈ ${Math.round(cmb.freqPeakGHz)} GHz`);
 
     const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
     setIn('slOmegaM4A', state.omegaM); setVal('slOmegaM4AVal', state.omegaM.toFixed(2));
@@ -424,7 +433,10 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     setIn('slOmegaM4B', state.omegaM); setVal('slOmegaM4BVal', state.omegaM.toFixed(2));
     setIn('slOmegaL4B', state.omegaL); setVal('slOmegaL4BVal', state.omegaL.toFixed(2));
     setIn('slTimeFrac', state.cosmicTimeFrac); setVal('slTimeFracVal', `${Math.round(state.cosmicTimeFrac * 100)}%`);
-    setVal('gc4BReadout', `อายุ ≈ ${cs.ageGyr.toFixed(1)} พันล้านปี • q₀ = ${cs.q0.toFixed(2)}`);
+    const hist4B = integrateScaleFactorHistory({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL, tSpanFutureGyr: 22, steps: 96 });
+    const idx4B = Math.min(hist4B.points.length - 1, Math.max(0, Math.floor((state.cosmicTimeFrac || 0.35) * (hist4B.points.length - 1))));
+    const cur4B = hist4B.points[idx4B] || { tGyr: cs.ageGyr, a: 1.0 };
+    setHtml('gc4BReadout', `t ≈ ${cur4B.tGyr.toFixed(1)} พันล้านปี • <i>a</i> = ${cur4B.a.toFixed(2)} • <i>q</i><sub>0</sub> = ${cs.q0.toFixed(2)}`);
 
     document.querySelectorAll('[data-ht-jump]').forEach((b) => b.classList.toggle('is-active', b.getAttribute('data-ht-jump') === state.hubbleType));
     document.querySelectorAll('[data-obs-jump]').forEach((b) => b.classList.toggle('is-active', Number(b.getAttribute('data-obs-jump')) === state.observerIdx));
@@ -493,11 +505,11 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
       if (sub === '1A') dockStatus.textContent = morph.family === 'elliptical' ? `${morph.id} • ε ${(morph.ellipticity || 0).toFixed(2)}` : `${morph.id} • กระเปาะกลาง ${Math.round(morph.bulgeFrac * 100)}%`;
       else if (sub === '1B') dockStatus.textContent = `v ${rc.vTotKms.toFixed(0)} km/s • DM ${Math.round(rc.dmFraction * 100)}%`;
       else if (sub === '2A') dockStatus.textContent = `a ${lat.scaleFactorA.toFixed(2)} • จุด #${lat.observerIdx}`;
-      else if (sub === '2B') dockStatus.textContent = `z ${hb.z.toFixed(2)} • dL ${Math.round(hb.dLumMpc)} Mpc`;
+      else if (sub === '2B') dockStatus.textContent = `z ${hb.z.toFixed(2)} • dʟ ${Math.round(hb.dLumMpc)} Mpc`;
       else if (sub === '3A') dockStatus.textContent = `${ep.epoch.tLabelTh} • ${ep.epoch.nameTh}`;
       else if (sub === '3B') dockStatus.textContent = `T ${cmb.tempK.toFixed(cmb.z > 1 ? 0 : 2)} K • z ${Math.round(cmb.z)}`;
       else if (sub === '4A') dockStatus.textContent = `${cs.curvatureLabelTh} • Σθ ${cs.triangleSumDeg.toFixed(0)}°`;
-      else dockStatus.textContent = `q₀ ${cs.q0.toFixed(2)} • ${cs.ageGyr.toFixed(1)} Gyr`;
+      else dockStatus.textContent = `t ${cur4B.tGyr.toFixed(1)} Gyr • a ${cur4B.a.toFixed(2)} • q₀ ${cs.q0.toFixed(2)}`;
     }
   }
 
@@ -751,9 +763,13 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
       renderFrame();
     });
   };
-  bindRange('slBulge', 'bulgeFrac');
-  bindRange('slPitch', 'armPitchDeg');
-  bindRange('slBar', 'barStrength');
+  const syncInferredHubbleType = () => {
+    const inferred = inferHubbleTypeFromParams(state);
+    if (inferred && inferred !== state.hubbleType) state.hubbleType = inferred;
+  };
+  bindRange('slBulge', 'bulgeFrac', syncInferredHubbleType);
+  bindRange('slPitch', 'armPitchDeg', syncInferredHubbleType);
+  bindRange('slBar', 'barStrength', syncInferredHubbleType);
   bindRange('slProbeR', 'probeRKpc');
   bindRange('slDmMass', 'dmHaloMass12');
   bindRange('slDiskMass', 'diskMass10');
@@ -1034,19 +1050,19 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     const sub = getActiveParamSubview(state);
     let html = '';
     if (sub === '1A') {
-      html = `<div class="pl-quick-item"><label for="qbBulge">กระเปาะกลาง <strong id="qbBulgeVal">${Math.round(state.bulgeFrac * 100)}%</strong></label><input type="range" id="qbBulge" min="0.05" max="0.95" step="0.01" value="${state.bulgeFrac}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbBulge"><span class="pl-q-lbl">กระเปาะกลาง</span><strong id="qbBulgeVal">${Math.round(state.bulgeFrac * 100)}%</strong></label><input type="range" id="qbBulge" min="0.05" max="0.95" step="0.01" value="${state.bulgeFrac}"></div>`;
     } else if (sub === '1B') {
-      html = `<div class="pl-quick-item"><label for="qbR">ระยะวัด r <strong id="qbRVal">${state.probeRKpc.toFixed(1)} kpc</strong></label><input type="range" id="qbR" min="1" max="28" step="0.5" value="${state.probeRKpc}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbR"><span class="pl-q-lbl">ระยะวัด <i>r</i></span><strong id="qbRVal">${state.probeRKpc.toFixed(1)} kpc</strong></label><input type="range" id="qbR" min="1" max="28" step="0.5" value="${state.probeRKpc}"></div>`;
     } else if (sub === '2A') {
-      html = `<div class="pl-quick-item"><label for="qbA">ตัวประกอบสเกล a <strong id="qbAVal">${state.latticeScaleA.toFixed(2)}</strong></label><input type="range" id="qbA" min="0.5" max="2.0" step="0.02" value="${state.latticeScaleA}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbA"><span class="pl-q-lbl">ตัวประกอบสเกล <i>a</i></span><strong id="qbAVal">${state.latticeScaleA.toFixed(2)}</strong></label><input type="range" id="qbA" min="0.5" max="2.0" step="0.02" value="${state.latticeScaleA}"></div>`;
     } else if (sub === '2B') {
-      html = `<div class="pl-quick-item"><label for="qbZ">เลื่อนทางแดง z <strong id="qbZVal">${state.redshiftZ.toFixed(2)}</strong></label><input type="range" id="qbZ" min="0" max="3.0" step="0.02" value="${state.redshiftZ}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbZ"><span class="pl-q-lbl">เลื่อนทางแดง <i>z</i></span><strong id="qbZVal">${state.redshiftZ.toFixed(2)}</strong></label><input type="range" id="qbZ" min="0" max="3.0" step="0.02" value="${state.redshiftZ}"></div>`;
     } else if (sub === '3A') {
-      html = `<div class="pl-quick-item"><label for="qbEp">log<sub>10</sub>(t) <strong id="qbEpVal">${state.logTimeSec.toFixed(2)}</strong></label><input type="range" id="qbEp" min="-36" max="17.64" step="0.1" value="${state.logTimeSec}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbEp"><span class="pl-q-lbl">log<sub>10</sub>(<i>t</i>)</span><strong id="qbEpVal">${state.logTimeSec.toFixed(2)}</strong></label><input type="range" id="qbEp" min="-36" max="17.64" step="0.1" value="${state.logTimeSec}"></div>`;
     } else if (sub === '3B') {
-      html = `<div class="pl-quick-item"><label for="qbCmbZ">สังเกตที่ z <strong id="qbCmbZVal">${Math.round(state.cmbZ)}</strong></label><input type="range" id="qbCmbZ" min="0" max="1100" step="5" value="${state.cmbZ}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbCmbZ"><span class="pl-q-lbl">สังเกตที่ <i>z</i></span><strong id="qbCmbZVal">${Math.round(state.cmbZ)}</strong></label><input type="range" id="qbCmbZ" min="0" max="1100" step="5" value="${state.cmbZ}"></div>`;
     } else {
-      html = `<div class="pl-quick-item"><label for="qbOm">สสาร Ω<sub>m</sub> <strong id="qbOmVal">${state.omegaM.toFixed(2)}</strong></label><input type="range" id="qbOm" min="0.05" max="2.4" step="0.05" value="${state.omegaM}"></div>`;
+      html = `<div class="pl-quick-item"><label for="qbOm"><span class="pl-q-lbl">สสาร Ω<sub>m</sub></span><strong id="qbOmVal">${state.omegaM.toFixed(2)}</strong></label><input type="range" id="qbOm" min="0.05" max="2.4" step="0.05" value="${state.omegaM}"></div>`;
     }
     html += `<button type="button" class="pl-quick-sheet-btn" id="qbAllBtn">ปรับค่าทั้งหมด</button>`;
     quickBar.innerHTML = html;
@@ -1058,7 +1074,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
       if (ve) ve.textContent = fmt(v);
       noteAttempt(); updateReadoutsAndHud(); renderFrame();
     });
-    bind('qbBulge', 'qbBulgeVal', (v) => `${Math.round(v * 100)}%`, (v) => { state.bulgeFrac = v; });
+    bind('qbBulge', 'qbBulgeVal', (v) => `${Math.round(v * 100)}%`, (v) => { state.bulgeFrac = v; syncInferredHubbleType(); });
     bind('qbR', 'qbRVal', (v) => `${v.toFixed(1)} kpc`, (v) => { state.probeRKpc = v; });
     bind('qbA', 'qbAVal', (v) => v.toFixed(2), (v) => { state.latticeScaleA = v; });
     bind('qbZ', 'qbZVal', (v) => v.toFixed(2), (v) => { state.redshiftZ = v; });
@@ -1183,7 +1199,7 @@ export function initGalaxiesCosmologyApp({ initAuroraSidebar, toggleColorMode })
     if (e.key === 'ArrowLeft') { e.preventDefault(); cam.yawDeg = ((cam.yawDeg - 8) % 360 + 360) % 360; renderFrame(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); cam.yawDeg = (cam.yawDeg + 8) % 360; renderFrame(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); cam.pitchDeg = Math.min(82, cam.pitchDeg + 6); renderFrame(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); cam.pitchDeg = Math.max(8, cam.pitchDeg - 6); renderFrame(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); cam.pitchDeg = Math.max(-45, cam.pitchDeg - 6); renderFrame(); }
     else if (e.key === '+' || e.key === '=') { e.preventDefault(); cam.zoom = Math.min(2.6, cam.zoom * 1.1); renderFrame(); }
     else if (e.key === '-') { e.preventDefault(); cam.zoom = Math.max(0.55, cam.zoom * 0.9); renderFrame(); }
   });

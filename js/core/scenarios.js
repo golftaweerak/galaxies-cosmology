@@ -3,9 +3,9 @@
  * Pure DOM-free ES Module (zero forbidden curriculum tier labels, zero emojis, zero raw subscripts).
  */
 
-import { HUBBLE_TYPES, solveGalaxyMorphology, solveRotationCurvePoint } from './physics-galaxies.js?v=1';
-import { solveHubbleRedshift, solveComovingLattice } from './physics-hubble.js?v=1';
-import { COSMO_PRESETS, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './physics-cosmology.js?v=1';
+import { HUBBLE_TYPES, solveGalaxyMorphology, solveRotationCurvePoint } from './physics-galaxies.js?v=2';
+import { solveHubbleRedshift, solveComovingLattice } from './physics-hubble.js?v=2';
+import { COSMO_PRESETS, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './physics-cosmology.js?v=2';
 
 export const GC_BRIDGE_SCHEMA = {
   defaultSub: '1A',
@@ -59,9 +59,9 @@ export const QUICK_SCENARIOS = Object.freeze([
   { id: 'superluminal-z', titleTh: 'เลื่อนทางแดงสูง (z = 2.0)', descTh: 'เส้น Hα เลื่อนเข้าสู่ช่วงอินฟราเรดและความเร็วถอยห่างเกิน c', patch: { activeMode: 'mode2', mode2SubView: '2B', redshiftZ: 2.0 } },
   { id: 'recombination', titleTh: 'ยุคกำเนิด CMB (380,000 ปี)', descTh: 'เอกภพโปร่งแสงครั้งแรกที่ z ≈ 1,100 และ T ≈ 3,000 K', patch: { activeMode: 'mode3', mode3SubView: '3A', logTimeSec: 13.08 } },
   { id: 'cmb-dipole', titleTh: 'เปิดขั้วคู่ (Dipole) ของ CMB', descTh: 'แสดงการเคลื่อนที่สัมพัทธ์ของกาแล็กซีเรา (±3.36 mK)', patch: { activeMode: 'mode3', mode3SubView: '3B', cmbZ: 0, includeDipole: true } },
-  { id: 'closed-sphere', titleTh: 'อวกาศโค้งปิด (k = +1)', descTh: 'Ωรวม > 1 ทำให้ผลรวมมุมในสามเหลี่ยมจีโอเดสิกเกิน 180°', patch: { activeMode: 'mode4', mode4SubView: '4A', cosmoPresetId: 'big-crunch', omegaM: 2.2, omegaL: 0.0 } },
-  { id: 'open-saddle', titleTh: 'อวกาศโค้งเปิด (k = −1)', descTh: 'Ωรวม < 1 ทำให้ลำแสงขนานเบี่ยงออกจากกัน', patch: { activeMode: 'mode4', mode4SubView: '4A', cosmoPresetId: 'coasting', omegaM: 0.05, omegaL: 0.0 } },
-  { id: 'concordance', titleTh: 'แบบจำลอง ΛCDM มาตรฐาน', descTh: 'Ωm = 0.315, ΩΛ = 0.685, อายุเอกภพ ≈ 13.8 พันล้านปี', patch: { activeMode: 'mode4', mode4SubView: '4B', cosmoPresetId: 'concordance', omegaM: 0.315, omegaL: 0.685, h0: 67.4 } }
+  { id: 'closed-sphere', titleTh: 'อวกาศโค้งปิด (k = +1)', descTh: 'Ωₜₒₜ > 1 ทำให้ผลรวมมุมในสามเหลี่ยมจีโอเดสิกเกิน 180°', patch: { activeMode: 'mode4', mode4SubView: '4A', cosmoPresetId: 'big-crunch', omegaM: 2.2, omegaL: 0.0 } },
+  { id: 'open-saddle', titleTh: 'อวกาศโค้งเปิด (k = −1)', descTh: 'Ωₜₒₜ < 1 ทำให้ลำแสงขนานเบี่ยงออกจากกัน', patch: { activeMode: 'mode4', mode4SubView: '4A', cosmoPresetId: 'coasting', omegaM: 0.05, omegaL: 0.0 } },
+  { id: 'concordance', titleTh: 'แบบจำลอง ΛCDM มาตรฐาน', descTh: 'Ωₘ = 0.315, ΩΛ = 0.685, อายุเอกภพ ≈ 13.8 พันล้านปี', patch: { activeMode: 'mode4', mode4SubView: '4B', cosmoPresetId: 'concordance', omegaM: 0.315, omegaL: 0.685, h0: 67.4 } }
 ]);
 
 export const GLOSSARY_TERMS = Object.freeze({
@@ -72,9 +72,9 @@ export const GLOSSARY_TERMS = Object.freeze({
   DistanceModulus: { title: 'มอดูลัสระยะทาง (Type Ia SN)', formulaLatex: '\\mu = m - M = 5\\log_{10}(d_L) + 25', body: 'ซูเปอร์โนวาชนิด Ia มีความสว่างสัมบูรณ์ใกล้เคียงกัน (M ≈ −19.3) จึงใช้เป็นเทียนมาตรฐานวัดระยะทางเอกภพ' },
   Recombination: { title: 'ยุคกำเนิด CMB (Recombination)', formulaLatex: 'z \\approx 1100,\\; t \\approx 380{,}000\\text{ yr}', body: 'เมื่อเอกภพเย็นลงเหลือราว 3,000 K โปรตอนจับกับอิเล็กตรอนเป็นอะตอมไฮโดรเจน แสงจึงเดินทางอิสระเป็น CMB' },
   CMB: { title: 'รังสีไมโครเวฟพื้นหลัง (CMB)', formulaLatex: 'T(z) = 2.7255(1+z)\\text{ K}', body: 'สเปกตรัมวัตถุดำที่สมบูรณ์แบบที่สุดในธรรมชาติ ปัจจุบันอุณหภูมิ 2.7255 K และมีความไม่สม่ำเสมอ ±200 μK' },
-  Curvature: { title: 'ความหนาแน่นวิกฤต & ความโค้ง', formulaLatex: '\\Omega_k = 1 - \\Omega_m - \\Omega_\\Lambda', body: 'Ωรวม > 1 อวกาศโค้งปิด (Σθ > 180°), Ωรวม = 1 อวกาศแบน (Σθ = 180°), Ωรวม < 1 อวกาศโค้งเปิด (Σθ < 180°)' },
-  Friedmann: { title: 'สมการฟรีดแมนน์', formulaLatex: 'H(a) = H_0\\sqrt{\\Omega_m a^{-3} + \\Omega_k a^{-2} + \\Omega_\\Lambda}', body: 'อธิบายอัตราการขยายตัวและชะตากรรมของเอกภพจากการถ่วงดุลระหว่างแรงโน้มถ่วงของสสารกับพลังงานมืด' },
-  DarkEnergy: { title: 'พลังงานมืด (ΛCDM)', formulaLatex: 'q_0 = \\frac{1}{2}\\Omega_m - \\Omega_\\Lambda', body: 'เมื่อ ΩΛ > Ωm/2 ความเร่งของการขยายตัวจะเปลี่ยนเป็นบวก (q₀ < 0) โดยเริ่มเร่งขึ้นราว z ≈ 0.63' }
+  Curvature: { title: 'ความหนาแน่นวิกฤต & ความโค้ง', formulaLatex: '\\Omega_k = 1 - \\Omega_m - \\Omega_{Λ}', body: 'Ωₜₒₜ > 1 อวกาศโค้งปิด (Σθ > 180°), Ωₜₒₜ = 1 อวกาศแบน (Σθ = 180°), Ωₜₒₜ < 1 อวกาศโค้งเปิด (Σθ < 180°)' },
+  Friedmann: { title: 'สมการฟรีดแมนน์', formulaLatex: 'H(a) = H_0\\sqrt{\\Omega_m a^{-3} + \\Omega_k a^{-2} + \\Omega_{Λ}}', body: 'อธิบายอัตราการขยายตัวและชะตากรรมของเอกภพจากการถ่วงดุลระหว่างแรงโน้มถ่วงของสสารกับพลังงานมืด' },
+  DarkEnergy: { title: 'พลังงานมืด (ΛCDM)', formulaLatex: 'q_0 = \\frac{1}{2}\\Omega_m - \\Omega_{Λ}', body: 'เมื่อ ΩΛ > Ωₘ/2 ความเร่งของการขยายตัวจะเปลี่ยนเป็นบวก (q₀ < 0) โดยเริ่มเร่งขึ้นราว z ≈ 0.63' }
 });
 
 export function computeDynamicMechanismSummary(state) {
@@ -144,14 +144,14 @@ export function computeDynamicMechanismSummary(state) {
     const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
     return {
       title: `ความโค้งอวกาศ — ${cs.curvatureLabelTh}`,
-      formulaLatex: '\\Omega_k = 1 - (\\Omega_m + \\Omega_\\Lambda)',
-      body: `Ωรวม = ${cs.omegaTot.toFixed(2)} • ผลรวมมุมสามเหลี่ยม Σθ ≈ ${cs.triangleSumDeg.toFixed(1)}°`
+      formulaLatex: '\\Omega_k = 1 - (\\Omega_m + \\Omega_{Λ})',
+      body: `Ωₜₒₜ = ${cs.omegaTot.toFixed(2)} • ผลรวมมุมสามเหลี่ยม Σθ ≈ ${cs.triangleSumDeg.toFixed(1)}°`
     };
   }
   const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
   return {
     title: `สมการฟรีดแมนน์ — ${cs.fateLabelTh}`,
-    formulaLatex: 'q_0 = \\frac{1}{2}\\Omega_m - \\Omega_\\Lambda',
+    formulaLatex: 'q_0 = \\frac{1}{2}\\Omega_m - \\Omega_{Λ}',
     body: `อายุเอกภพ ≈ ${cs.ageGyr.toFixed(1)} พันล้านปี • q₀ = ${cs.q0.toFixed(2)}${cs.zAcc !== null && cs.zAcc > 0 ? ` • เริ่มเร่งที่ z ≈ ${cs.zAcc.toFixed(2)}` : ''}`
   };
 }

@@ -12,10 +12,13 @@ import {
   HUBBLE_TYPES,
   MILKY_WAY_SPEC,
   applyTurntableDrag,
+  inferHubbleTypeFromParams,
   solveGalaxyMorphology,
   generateGalaxyStarField,
   solveRotationCurvePoint,
-  sampleRotationCurve
+  sampleRotationCurve,
+  evaluateTrailingSpiralAngle,
+  computeDifferentialAngularRate
 } from '../js/core/physics-galaxies.js';
 
 import {
@@ -173,8 +176,8 @@ test('G09: applyTurntableDrag rotates front right for dx > 0 and clamps pitch', 
   assert.ok(c1.yawDeg !== 20);
   const cTop = applyTurntableDrag({ yawDeg: 0, pitchDeg: 80 }, 0, -500);
   const cBot = applyTurntableDrag({ yawDeg: 0, pitchDeg: 10 }, 0, 500);
-  assert.ok(cTop.pitchDeg <= 85 && cTop.pitchDeg >= 5);
-  assert.ok(cBot.pitchDeg <= 85 && cBot.pitchDeg >= 5);
+  assert.ok(cTop.pitchDeg === -45);
+  assert.ok(cBot.pitchDeg === 82);
 });
 
 test('G10: Rotation curve without Dark Matter shows Keplerian outer decline', () => {
@@ -540,7 +543,7 @@ test('I01: sw.js precaches all 14 offline woff2 fonts and includes Response.erro
     'sarabun-400-latin.woff2', 'sarabun-500-latin.woff2', 'sarabun-600-latin.woff2', 'sarabun-700-latin.woff2'
   ];
   for (const f of fonts) assert.ok(sw.includes(f), `sw.js missing ${f}`);
-  assert.ok(sw.includes("CACHE_NAME = 'galaxies-cosmology-v1'"));
+  assert.ok(sw.includes("CACHE_NAME = 'galaxies-cosmology-v2'"));
 });
 
 test('I02: index.html has zero forbidden words, emojis, or raw TeX leaks', () => {
@@ -715,12 +718,12 @@ test('I16: diorama-cosmology-3d.js matches withSceneEnvironment & projectWorldPt
   assert.ok(src.includes('projectLatticeHitTargets'));
 });
 
-test('I17: All 14 real astronomical WebP assets exist, are valid RIFF/WEBP (>2KB), and are warm-cached in sw.js ASTRO_IMAGE_URLS', () => {
+test('I17: All 18 real astronomical WebP assets exist, are valid RIFF/WEBP (>2KB), and are warm-cached in sw.js ASTRO_IMAGE_URLS', () => {
   const sw = fs.readFileSync(path.join(LAB_ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes('./js/render/astro-assets.js'), 'sw.js must precache astro-assets.js');
   assert.ok(sw.includes('const ASTRO_IMAGE_URLS = ['), 'sw.js must split ASTRO_IMAGE_URLS out of blocking install PRECACHE_URLS');
   const keys = Object.keys(ASTRO_IMAGE_MANIFEST);
-  assert.equal(keys.length, 14);
+  assert.equal(keys.length, 18);
   for (const k of keys) {
     const entry = ASTRO_IMAGE_MANIFEST[k];
     const fp = path.join(LAB_ROOT, 'assets', 'astro', entry.file);
@@ -731,6 +734,16 @@ test('I17: All 14 real astronomical WebP assets exist, are valid RIFF/WEBP (>2KB
     assert.equal(buf.subarray(8, 12).toString('ascii'), 'WEBP', `Bad WEBP header in ${entry.file}`);
     assert.ok(sw.includes(`./assets/astro/${entry.file}`), `sw.js missing ASTRO_IMAGE_URLS entry for ${entry.file}`);
   }
+});
+
+test('I18: inferHubbleTypeFromParams updates Sa -> SBc / Sc / S0 and preserves SBbc near Milky Way', () => {
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'Sa', bulgeFrac: 0.54, armPitchDeg: 35, barStrength: 0.70 }), 'SBc');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'Sa', bulgeFrac: 0.18, armPitchDeg: 28, barStrength: 0.0 }), 'Sc');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'Sa', bulgeFrac: 0.70, armPitchDeg: 2, barStrength: 0.0 }), 'S0');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'SBbc', bulgeFrac: 0.26, armPitchDeg: 14, barStrength: 0.75 }), 'SBbc');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'SBbc', bulgeFrac: 0.26, armPitchDeg: 32, barStrength: 0.75 }), 'SBc');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'E0', bulgeFrac: 0.96, armPitchDeg: 0, barStrength: 0 }), 'E0');
+  assert.equal(inferHubbleTypeFromParams({ hubbleType: 'E0', bulgeFrac: 0.70, armPitchDeg: 0, barStrength: 0 }), 'E7');
 });
 
 test('I18: Stage backdrop is ALWAYS Deep-Space Observatory in Light Mode, white only on printWhite export', () => {
@@ -749,4 +762,23 @@ test('I19: galaxy-model.js exports parametric generator & schematic icons and is
   assert.equal(getProceduralGalaxyCanvas(solveGalaxyMorphology({ hubbleType: 'SBbc' }), 256), null);
   const sw = fs.readFileSync(path.join(LAB_ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes('./js/render/galaxy-model.js'), 'sw.js must precache galaxy-model.js');
+});
+
+test('I20: evaluateTrailingSpiralAngle lags outer radii monotonically behind CCW rotation', () => {
+  const a0 = evaluateTrailingSpiralAngle(0.62, 0.62, 16, 0.4, 1);
+  const a1 = evaluateTrailingSpiralAngle(1.24, 0.62, 16, 0.4, 1);
+  const a2 = evaluateTrailingSpiralAngle(2.20, 0.62, 16, 0.4, 1);
+  assert.ok(Math.abs(a0 - 0.4) < 1e-9);
+  assert.ok(a1 > a0 && a2 > a1, `Expected trailing monotonic lag: ${a0} < ${a1} < ${a2}`);
+  const tight = evaluateTrailingSpiralAngle(1.8, 0.62, 10, 0, 1);
+  const open = evaluateTrailingSpiralAngle(1.8, 0.62, 26, 0, 1);
+  assert.ok(tight > open);
+});
+
+test('I21: computeDifferentialAngularRate shows inner ω > outer ω and DM-off outer drop', () => {
+  const wInOn = computeDifferentialAngularRate(4, { diskMass10: 5.4, dmHaloMass12: 1.1, includeDarkMatter: true });
+  const wOutOn = computeDifferentialAngularRate(24, { diskMass10: 5.4, dmHaloMass12: 1.1, includeDarkMatter: true });
+  const wOutOff = computeDifferentialAngularRate(24, { diskMass10: 5.4, dmHaloMass12: 1.1, includeDarkMatter: false });
+  assert.ok(wInOn > wOutOn, `Inner disk must rotate faster in angular velocity: ${wInOn} > ${wOutOn}`);
+  assert.ok(wOutOn > wOutOff * 1.4, `Dark matter must boost outer rotation: ${wOutOn} vs ${wOutOff}`);
 });

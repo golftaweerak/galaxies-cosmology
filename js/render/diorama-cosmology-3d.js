@@ -24,13 +24,15 @@ import {
   DEG2RAD,
   solveGalaxyMorphology,
   generateGalaxyStarField,
-  solveRotationCurvePoint
-} from '../core/physics-galaxies.js?v=1';
+  solveRotationCurvePoint,
+  evaluateTrailingSpiralAngle,
+  computeDifferentialAngularRate
+} from '../core/physics-galaxies.js?v=2';
 import {
   wavelengthToRgb,
   solveHubbleRedshift,
   solveComovingLattice
-} from '../core/physics-hubble.js?v=1';
+} from '../core/physics-hubble.js?v=2';
 import {
   COSMIC_EPOCHS,
   solveCosmologyState,
@@ -38,37 +40,53 @@ import {
   solveCosmicEpoch,
   solveCmbBlackbody,
   evaluateCmbAnisotropyField
-} from '../core/physics-cosmology.js?v=1';
+} from '../core/physics-cosmology.js?v=2';
 import {
   drawCleanLabel,
   labelCollisionGuard,
   measureCleanLabel
 } from '../../share/canvas-labels.js?v=13';
-import { getActiveParamSubview } from '../core/scenarios.js?v=1';
+import { getActiveParamSubview } from '../core/scenarios.js?v=2';
 import {
   ASTRO_IMAGE_MANIFEST,
   getAstroImage,
   getAstroTexture,
   disposeAstroTextures,
   buildCmbCompositeCanvas
-} from './astro-assets.js?v=1';
-import { getProceduralGalaxyCanvas } from './galaxy-model.js?v=1';
+} from './astro-assets.js?v=2';
+import { getProceduralGalaxyCanvas } from './galaxy-model.js?v=2';
 import {
   drawBackdrop,
   drawRotMiniInset,
   drawTuningForkInset,
+  drawContextPhotoCard,
   drawSpectrumInset,
   drawBlackbodyInset,
   drawCmbColorbar,
   drawOmegaBreakdownInset,
   resetGcOverlayRects,
   recordGcOverlayRect
-} from './diagram-2d.js?v=1';
+} from './diagram-2d.js?v=2';
+import {
+  mulberry32,
+  createStarSpriteTexture,
+  createSoftGlowTexture,
+  createDustTexture,
+  createCoronaBillboard
+} from '../../share/realworld/luminous-corona-kit.js';
+import {
+  createOrbitRibbon3D,
+  updateOrbitRibbon3D
+} from '../../share/realworld/trajectory-ribbons-3d.js';
+import {
+  createEarthDayNightMaterial
+} from '../../share/realworld/solar-system-atlas.js';
 
 const FONT_FAMILY = "'Sarabun', 'Kanit', 'Noto Sans Thai', sans-serif";
 const CMB_DB_NAME = 'ggie_cmb_tex_v1';
 const CMB_STORE = 'textures';
-const MAX_STARS = 900;
+const MAX_STARS = 5600;
+const MAX_DUST = 200;
 
 const _vDir = new THREE.Vector3();
 const _vUp = new THREE.Vector3(0, 1, 0);
@@ -82,6 +100,69 @@ let cmbTexDipoleKey = '';
 let cmbRealDipoleTex = null;
 let cmbRealDipoleKey = '';
 let lastLatticeHits3D = [];
+let calloutPool = [];
+let calloutLayerEl = null;
+
+export function hideCosmologyCallouts() {
+  for (let i = 0; i < calloutPool.length; i += 1) {
+    calloutPool[i].style.display = 'none';
+  }
+}
+
+function getCalloutPool() {
+  if (typeof document === 'undefined') return [];
+  if (!calloutLayerEl) calloutLayerEl = document.getElementById('gcCalloutLayer');
+  if (!calloutLayerEl) return [];
+  if (calloutPool.length === 0) {
+    for (let i = 0; i < 8; i += 1) {
+      const sp = document.createElement('span');
+      sp.className = 'gc-callout-badge';
+      sp.style.display = 'none';
+      calloutLayerEl.appendChild(sp);
+      calloutPool.push(sp);
+    }
+  }
+  return calloutPool;
+}
+
+function createMiniGalaxySpriteTexture() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 128;
+  const ctx = c.getContext('2d');
+  if (!ctx) return null;
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 60);
+  g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  g.addColorStop(0.16, 'rgba(224,242,254,0.88)');
+  g.addColorStop(0.38, 'rgba(125,211,252,0.34)');
+  g.addColorStop(1.0, 'rgba(56,189,248,0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  // Subtle 2-arm logarithmic spiral strokes
+  ctx.save();
+  ctx.translate(64, 64);
+  for (let arm = 0; arm < 2; arm += 1) {
+    ctx.beginPath();
+    for (let t = 0; t <= 42; t += 1) {
+      const u = t / 42;
+      const ang = arm * Math.PI + u * 2.55;
+      const r = 6 + u * 44;
+      const x = Math.cos(ang) * r;
+      const y = Math.sin(ang) * r * 0.68;
+      if (t === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+    ctx.lineWidth = 4.5;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  ctx.restore();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
 
 export function setCosmology3DRedrawCallback(cb) {
   redrawCb = typeof cb === 'function' ? cb : null;
@@ -164,12 +245,23 @@ function createRadialAlphaMaskTexture() {
 }
 
 function getCmbColorRgb(norm) {
+  // Exact match to drawCmbColorbar ramp: deep blue -> cyan -> green -> yellow -> red
   const t = Math.max(0, Math.min(1, 0.5 + 0.5 * norm));
-  let r; let g; let b;
-  if (t < 0.35) { const u = t / 0.35; r = 12 + u * 26; g = 42 + u * 112; b = 138 + u * 92; }
-  else if (t < 0.65) { const u = (t - 0.35) / 0.3; r = 38 + u * 204; g = 154 + u * 84; b = 230 - u * 112; }
-  else { const u = (t - 0.65) / 0.35; r = 242 + u * 6; g = 238 - u * 158; b = 118 - u * 96; }
-  return [Math.round(r), Math.round(g), Math.round(b)];
+  const stops = [
+    [0.00, 30, 58, 138],
+    [0.28, 6, 182, 212],
+    [0.50, 132, 204, 22],
+    [0.75, 250, 204, 21],
+    [1.00, 220, 38, 38]
+  ];
+  for (let i = 0; i < stops.length - 1; i += 1) {
+    const a = stops[i]; const b = stops[i + 1];
+    if (t >= a[0] && t <= b[0]) {
+      const u = (t - a[0]) / (b[0] - a[0]);
+      return [Math.round(a[1] + (b[1] - a[1]) * u), Math.round(a[2] + (b[2] - a[2]) * u), Math.round(a[3] + (b[3] - a[3]) * u)];
+    }
+  }
+  return [220, 38, 38];
 }
 
 function bakeCmbCanvas(w, h, includeDipole) {
@@ -180,10 +272,22 @@ function bakeCmbCanvas(w, h, includeDipole) {
   const img = ctx.createImageData(w, h);
   for (let py = 0; py < h; py += 1) {
     const lat = (0.5 - py / Math.max(1, h - 1)) * Math.PI;
+    const cosLat = Math.cos(lat);
+    const sinLat = Math.sin(lat);
     for (let px = 0; px < w; px += 1) {
       const lon = (px / Math.max(1, w - 1)) * Math.PI * 2 - Math.PI;
+      const sx = cosLat * Math.cos(lon);
+      const sy = cosLat * Math.sin(lon);
+      const sz = sinLat;
       const { norm } = evaluateCmbAnisotropyField(lon, lat, { includeDipole });
-      const [r, g, b] = getCmbColorRgb(norm);
+      // Add isotropic ~1° acoustic peak granularity on S^2 (zero polar seam!)
+      const fine =
+        0.34 * Math.sin(sx * 19.3 + sy * 14.7 + sz * 11.1) +
+        0.28 * Math.cos(sx * 28.1 - sy * 23.4 + sz * 17.9) +
+        0.22 * Math.sin(sx * 39.7 + sy * 31.2 - sz * 29.5) +
+        0.16 * Math.cos(sx * 53.0 - sy * 41.3 + sz * 47.2);
+      const effNorm = includeDipole ? norm : Math.max(-1, Math.min(1, norm * 0.72 + fine * 0.62));
+      const [r, g, b] = getCmbColorRgb(effNorm);
       const i = (py * w + px) * 4;
       img.data[i] = r; img.data[i + 1] = g; img.data[i + 2] = b; img.data[i + 3] = 255;
     }
@@ -208,31 +312,46 @@ function openCmbDb() {
 
 function ensureCmbTextureAsync(includeDipole) {
   if (typeof document === 'undefined' || !sceneState) return;
-  const onAssetReady = () => redrawCb?.();
+  const dKey = includeDipole ? 'dipole' : 'aniso';
 
-  // ALWAYS pass real WMAP CMB through pole-smoothing composite (ZERO north-pole starburst pinch!)
-  const realCmbImg = getAstroImage('cmb', onAssetReady);
-  if (realCmbImg) {
-    const dKey = includeDipole ? 'real-dipole' : 'real-aniso';
-    if (cmbRealDipoleKey !== dKey || !cmbRealDipoleTex) {
-      const old = cmbRealDipoleTex;
-      const comp = buildCmbCompositeCanvas(realCmbImg, includeDipole, 1024, 512);
-      if (comp) {
-        cmbRealDipoleTex = new THREE.CanvasTexture(comp);
-        cmbRealDipoleTex.colorSpace = THREE.SRGBColorSpace;
-        cmbRealDipoleKey = dKey;
-        old?.dispose?.();
+  // Primary path: razor-sharp 2048x1024 analytical inverse-Mollweide ESA Planck / WMAP equirectangular map!
+  const eqImg = getAstroImage('cmbEq', () => {
+    cmbRealDipoleKey = '';
+    redrawCb?.();
+  });
+  if (eqImg && eqImg.naturalWidth > 0) {
+    if (cmbRealDipoleKey !== dKey) {
+      if (!includeDipole) {
+        const realTex = getAstroTexture('cmbEq', THREE, () => redrawCb?.());
+        if (realTex) {
+          realTex.anisotropy = 4;
+          sceneState.cmbMat.map = realTex;
+          sceneState.cmbMat.needsUpdate = true;
+          cmbRealDipoleKey = dKey;
+          cmbTexStage = 2;
+          return;
+        }
+      } else {
+        const compCanvas = buildCmbCompositeCanvas(eqImg, true, 1024, 512);
+        if (compCanvas) {
+          cmbRealDipoleTex?.dispose?.();
+          cmbRealDipoleTex = new THREE.CanvasTexture(compCanvas);
+          cmbRealDipoleTex.colorSpace = THREE.SRGBColorSpace;
+          cmbRealDipoleTex.anisotropy = 4;
+          cmbRealDipoleTex.needsUpdate = true;
+          sceneState.cmbMat.map = cmbRealDipoleTex;
+          sceneState.cmbMat.needsUpdate = true;
+          cmbRealDipoleKey = dKey;
+          cmbTexStage = 2;
+          return;
+        }
       }
+    } else if (cmbRealDipoleKey === dKey && sceneState.cmbMat.map) {
+      return;
     }
-    if (cmbRealDipoleTex && sceneState.cmbMat.map !== cmbRealDipoleTex) {
-      sceneState.cmbMat.map = cmbRealDipoleTex;
-      sceneState.cmbMat.needsUpdate = true;
-    }
-    return;
   }
 
-  // Graceful Two-Stage procedural + IndexedDB fallback while real WebP decodes
-  const dKey = includeDipole ? 'dipole' : 'aniso';
+  // Fallback Stage-1 procedural while cmb_planck_eq.webp warms up
   if (cmbTexDipoleKey !== dKey) { cmbTexDipoleKey = dKey; cmbTexStage = 0; }
   if (cmbTexStage >= 2 || cmbTexLoading) return;
   if (cmbTexStage < 1) {
@@ -260,7 +379,7 @@ function ensureCmbTextureAsync(includeDipole) {
           } catch { res(null); }
         });
       }
-      if (!sceneState || cmbTexDipoleKey !== dKey || cmbRealDipoleTex) return;
+      if (!sceneState || cmbTexDipoleKey !== dKey || cmbRealDipoleKey === dKey) return;
       let hiCanvas;
       if (cached && cached instanceof Blob && typeof createImageBitmap === 'function') {
         hiCanvas = await createImageBitmap(cached);
@@ -276,7 +395,7 @@ function ensureCmbTextureAsync(includeDipole) {
           }, 'image/png');
         }
       }
-      if (!sceneState || cmbTexDipoleKey !== dKey || cmbRealDipoleTex) return;
+      if (!sceneState || cmbTexDipoleKey !== dKey || cmbRealDipoleKey === dKey) return;
       const oldTex = sceneState.cmbMat.map;
       const hiTex = new THREE.CanvasTexture(hiCanvas);
       hiTex.colorSpace = THREE.SRGBColorSpace;
@@ -522,35 +641,190 @@ function ensureScene() {
     const tg = new THREE.Group();
     const core = new THREE.Mesh(tracerCoreGeo, tracerCoreMat);
     const sp = new THREE.Sprite(tracerSpriteMat);
-    sp.scale.setScalar(0.13);
+    sp.scale.setScalar(0.075);
     tg.add(core, sp);
     tg.visible = false;
     root.add(tg);
     tracerMeshes.push(tg);
   }
 
-  // Pre-allocated star particle cloud (halo stars / volumetric depth)
+  // Pre-allocated star particle cloud (AI Studio 5,600-star parametric galaxy — ZERO per-frame alloc!)
   const starGeo = new THREE.BufferGeometry();
   const starPos = new Float32Array(MAX_STARS * 3);
   const starCol = new Float32Array(MAX_STARS * 3);
   starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
   starGeo.setAttribute('color', new THREE.BufferAttribute(starCol, 3));
+  const aiStarTex = createStarSpriteTexture(THREE, { size: 128 });
   const starMat = new THREE.PointsMaterial({
-    size: 0.14,
+    size: 0.048,
     vertexColors: true,
-    map: getGlowDotTexture() || null,
+    map: aiStarTex || getGlowDotTexture() || null,
     alphaTest: 0.02,
     transparent: true,
+    opacity: 0.56,
     depthWrite: false,
     blending: THREE.AdditiveBlending
   });
   const stars = new THREE.Points(starGeo, starMat);
-
-  // Smooth GLSL volumetric indigo/violet NFW Dark Matter Halo (Mode 1B — unmistakably visible, soft-edged!)
-  const dmHalo = new THREE.Mesh(
-    new THREE.SphereGeometry(2.68, 36, 24),
-    createSoftVolumetricGlowMaterial(THREE, 0x6366f1, 1.45, 0.56)
+  const earth2BMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 32, 22),
+    createEarthDayNightMaterial(THREE, { onReady: () => redrawCb?.(), sunDir: new THREE.Vector3(0.8, 0.25, 0.5).normalize(), isDark: true })
   );
+  earth2BMesh.visible = false;
+
+  // Pre-allocated dust lane particle pool (AI Studio dust puff texture)
+  const dustPtGeo = new THREE.BufferGeometry();
+  const dustPos = new Float32Array(MAX_DUST * 3);
+  dustPtGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  dustPtGeo.setDrawRange(0, 0);
+  const aiDustTex = createDustTexture(THREE, { size: 128 });
+  const dustPoints = new THREE.Points(dustPtGeo, new THREE.PointsMaterial({
+    size: 0.42,
+    map: aiDustTex || null,
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false
+  }));
+
+  // Soft luminous AI Studio disk glow & orbit ribbon
+  const softGlowTex = createSoftGlowTexture(THREE, { size: 256, warm: true });
+  const orbitRibbon = createOrbitRibbon3D(THREE, {
+    maxPoints: 64,
+    width: 0.036,
+    color: 0x38bdf8,
+    tailColor: 0x7dd3fc,
+    opacity: 0.72,
+    closed: true,
+    renderOrder: 3
+  });
+  const snCorona = createCoronaBillboard(THREE, { color: 0xfef08a, outerColor: 0xf59e0b, scale: 1.05, opacity: 0.92, warm: true });
+
+  // 3D Geodesic Wireframe NFW Dark Matter Halo Dome + Vertex Nodes (Mode 1B — AI Studio style!)
+  const dmHalo = new THREE.Group();
+  const dmGlowMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.68, 36, 24),
+    createSoftVolumetricGlowMaterial(THREE, 0x38bdf8, 1.9, 0.24)
+  );
+  const dmIcoGeo = new THREE.IcosahedronGeometry(2.62, 2);
+  const dmWireMat = new THREE.LineBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false
+  });
+  const dmWireMesh = new THREE.LineSegments(new THREE.WireframeGeometry(dmIcoGeo), dmWireMat);
+  // Deduplicated geodesic vertex nodes for luminous node cloud
+  const dmNodeSeen = new Set();
+  const dmNodeArr = [];
+  const icoPos = dmIcoGeo.getAttribute('position');
+  for (let i = 0; i < icoPos.count; i += 1) {
+    const x = icoPos.getX(i); const y = icoPos.getY(i); const z = icoPos.getZ(i);
+    const k = `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)}`;
+    if (!dmNodeSeen.has(k)) { dmNodeSeen.add(k); dmNodeArr.push(x, y, z); }
+  }
+  dmIcoGeo.dispose();
+  const dmNodeGeo = new THREE.BufferGeometry();
+  dmNodeGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(dmNodeArr), 3));
+  const dmHaloNodes = new THREE.Points(dmNodeGeo, new THREE.PointsMaterial({
+    color: 0x7dd3fc,
+    size: 0.14,
+    map: glowTex || null,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }));
+  const dmEqRing = new THREE.Mesh(
+    new THREE.TorusGeometry(2.62, 0.016, 8, 72).rotateX(Math.PI * 0.5),
+    new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.48, depthWrite: false })
+  );
+  dmHalo.add(dmGlowMesh, dmWireMesh, dmHaloNodes, dmEqRing);
+  dmHalo.userData = { glow: dmGlowMesh, wireMat: dmWireMat, nodes: dmHaloNodes, eqRing: dmEqRing };
+
+  // Dedicated 4,200-star 3D luminous Milky Way particle cloud for Mode 1B (pre-allocated ONCE — zero blurry plate!)
+  const DM_STAR_COUNT = 4200;
+  const dmStarGeo = new THREE.BufferGeometry();
+  const dmStarPos = new Float32Array(DM_STAR_COUNT * 3);
+  const dmStarCol = new Float32Array(DM_STAR_COUNT * 3);
+  const dmStarR = new Float32Array(DM_STAR_COUNT);
+  const dmStarTheta0 = new Float32Array(DM_STAR_COUNT);
+  const dmStarY = new Float32Array(DM_STAR_COUNT);
+  const dmStarIsBar = new Uint8Array(DM_STAR_COUNT);
+  const dmRng = mulberry32(202705);
+  const dmC1 = new THREE.Color('#fff8dc');
+  const dmC2 = new THREE.Color('#fde047');
+  const dmC3 = new THREE.Color('#38bdf8');
+  const dmC4 = new THREE.Color('#f472b6');
+  const dmTmp = new THREE.Color();
+  const dmBarAng = (MILKY_WAY_SPEC.barAngleDeg || 27) * DEG2RAD;
+  const dmCosB = Math.cos(dmBarAng); const dmSinB = Math.sin(dmBarAng);
+  for (let i = 0; i < DM_STAR_COUNT; i += 1) {
+    const u = dmRng();
+    let x = 0; let y = 0; let z = 0;
+    let isBarStar = 0;
+    if (u < 0.16) {
+      const r = Math.pow(dmRng(), 1.8) * 0.56;
+      const th = Math.acos(2 * dmRng() - 1); const ph = dmRng() * Math.PI * 2;
+      x = r * Math.sin(th) * Math.cos(ph); y = r * Math.cos(th) * 0.42; z = r * Math.sin(th) * Math.sin(ph);
+      dmTmp.copy(dmC1).lerp(dmC2, Math.min(1, r / 0.56));
+      isBarStar = 1;
+    } else if (u < 0.30) {
+      const sv = dmRng() * 2 - 1;
+      const bx = sv * 0.80; const bz = (dmRng() + dmRng() - 1) * 0.16;
+      x = bx * dmCosB - bz * dmSinB; z = bx * dmSinB + bz * dmCosB;
+      y = (dmRng() - 0.5) * 0.11;
+      dmTmp.copy(dmC2).lerp(dmC1, Math.max(0, 1 - Math.abs(sv)) * 0.55);
+      isBarStar = 1;
+    } else {
+      const t = Math.pow(dmRng(), 0.85);
+      const r = 0.62 + t * 1.62;
+      const armIdx = Math.floor(dmRng() * 4);
+      const baseA = dmBarAng + (armIdx * Math.PI * 2) / 4;
+      const spiralA = evaluateTrailingSpiralAngle(r, 0.62, 16, baseA, 1);
+      const scatter = (dmRng() + dmRng() + dmRng() - 1.5) * (0.18 + t * 0.32);
+      const ang = spiralA + scatter;
+      x = Math.cos(ang) * r; z = Math.sin(ang) * r;
+      y = (dmRng() - 0.5) * (0.09 + (1 - t) * 0.05);
+      const cp = dmRng();
+      if (cp < 0.08 && t > 0.15) dmTmp.copy(dmC4);
+      else if (Math.abs(scatter) < 0.12) dmTmp.copy(dmC3).lerp(dmC1, 0.38);
+      else dmTmp.copy(dmC3).lerp(dmC2, Math.max(0, 0.5 - t * 0.45));
+    }
+    const i3 = i * 3;
+    dmStarPos[i3] = x; dmStarPos[i3 + 1] = y; dmStarPos[i3 + 2] = z;
+    dmStarCol[i3] = dmTmp.r; dmStarCol[i3 + 1] = dmTmp.g; dmStarCol[i3 + 2] = dmTmp.b;
+    dmStarR[i] = Math.hypot(x, z);
+    dmStarTheta0[i] = Math.atan2(z, x);
+    dmStarY[i] = y;
+    dmStarIsBar[i] = isBarStar;
+  }
+  dmStarGeo.setAttribute('position', new THREE.BufferAttribute(dmStarPos, 3));
+  dmStarGeo.setAttribute('color', new THREE.BufferAttribute(dmStarCol, 3));
+  const dmGalaxyStars = new THREE.Points(dmStarGeo, new THREE.PointsMaterial({
+    size: 0.072,
+    vertexColors: true,
+    map: aiStarTex || glowTex || null,
+    alphaTest: 0.02,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  }));
+
+  // 5 concentric translucent orbit rings for Mode 1B tracer stars (rKpc = [4, 9, 14, 19, 24])
+  const dmOrbitRings = new THREE.Group();
+  [4, 9, 14, 19, 24].forEach((rk, idx) => {
+    const rr = (rk / 24) * 2.15;
+    const rg = new THREE.RingGeometry(rr - 0.012, rr + 0.012, 64).rotateX(-Math.PI * 0.5);
+    const rm = new THREE.MeshBasicMaterial({
+      color: idx >= 2 ? 0x38bdf8 : 0xfbbf24,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false
+    });
+    dmOrbitRings.add(new THREE.Mesh(rg, rm));
+  });
 
   // Refined golden glowing star pin (1A Milky Way Sun / 1B probe star — crisp warm pinpoint!)
   const sunPin = new THREE.Group();
@@ -594,11 +868,48 @@ function ensureScene() {
     new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.24, depthWrite: false })
   );
 
-  // 27-node Co-moving lattice pool (Mode 2A)
-  const latticeMeshes = [];
-  const latGeo = new THREE.SphereGeometry(0.11, 14, 10);
+  // 27-node Co-moving luminous Mini-Galaxy Sprite pool (Mode 2A & 2B — replaces solid blue spheres!)
+  const miniGalTex = createMiniGalaxySpriteTexture();
+  const latticeSprites = [];
   for (let i = 0; i < 27; i += 1) {
-    const m = new THREE.Mesh(latGeo, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.32 }));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: miniGalTex || glowTex || null,
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.96,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    sp.visible = false;
+    root.add(sp);
+    latticeSprites.push(sp);
+  }
+
+  // 3 Luminous Star/Quasar Beacons (Mode 4A geodesic triangle vertices — replaces matte yellow balls!)
+  const beaconSprites = [];
+  for (let i = 0; i < 3; i += 1) {
+    const bg = new THREE.Group();
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 10), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex || null,
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    }));
+    halo.scale.setScalar(0.42);
+    bg.add(core, halo);
+    bg.visible = false;
+    root.add(bg);
+    beaconSprites.push(bg);
+  }
+
+  // 8-node corner pool (Mode 4B comoving box)
+  const latticeMeshes = [];
+  const latGeo = new THREE.SphereGeometry(0.075, 14, 10);
+  for (let i = 0; i < 27; i += 1) {
+    const m = new THREE.Mesh(latGeo, new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.32 }));
     m.visible = false;
     root.add(m);
     latticeMeshes.push(m);
@@ -650,12 +961,16 @@ function ensureScene() {
   const cmbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const cmbSphere = new THREE.Mesh(new THREE.SphereGeometry(1.88, 48, 32), cmbMat);
 
-  // Pre-allocated Curved Spatial Manifold (Mode 4A — framed comfortably above HUD)
+  // Pre-allocated Curved Spatial Manifold (Mode 4A — wireframe + translucent surface fill!)
   const maniGeo = new THREE.PlaneGeometry(3.4, 3.4, 28, 28);
   maniGeo.rotateX(-Math.PI * 0.5);
   const maniMesh = new THREE.Mesh(
     maniGeo,
-    new THREE.MeshStandardMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.78, depthWrite: false })
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.72, depthWrite: false })
+  );
+  const maniFillMesh = new THREE.Mesh(
+    maniGeo,
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false, roughness: 0.6 })
   );
 
   // Co-moving Cosmic Volume wireframe box (Mode 4B)
@@ -671,10 +986,10 @@ function ensureScene() {
     root.add(a);
     arrows.push(a);
   }
-  const lineMain = createLinePool(140, 0x38bdf8);
+  const lineMain = createLinePool(240, 0x38bdf8);
   const lineAux = createLinePool(96, 0xfbbf24);
 
-  root.add(galaxyDisc, modelDisc, bulgeSphere, dustBand, barGlow, stellarHalo, globularCloud, irrGroup, hubbleBillboard, ellipsoidGroup, stars, dmHalo, sunPin, earthHalo, snBurst, latGrid, bellMesh, cosmicWebPoints, recRing, cursorRing, bigBangBurst, cmbSphere, maniMesh, boxMesh, lineMain, lineAux);
+  root.add(galaxyDisc, modelDisc, bulgeSphere, dustBand, barGlow, stellarHalo, globularCloud, irrGroup, hubbleBillboard, ellipsoidGroup, stars, dustPoints, orbitRibbon, snCorona, earth2BMesh, dmHalo, dmGalaxyStars, dmOrbitRings, sunPin, earthHalo, snBurst, latGrid, bellMesh, cosmicWebPoints, recRing, cursorRing, bigBangBurst, cmbSphere, maniFillMesh, maniMesh, boxMesh, lineMain, lineAux);
 
   sceneState = {
     scene, camera, root,
@@ -682,10 +997,11 @@ function ensureScene() {
     bulgeSphere, dustBand, dustBandMat, dustTex, barGlow, stellarHalo, globularCloud, irrGroup,
     hubbleBillboard, hubbleBillboardMat, ellipsoidGroup, tracerMeshes, alphaMap,
     stars, starGeo, starPos, starCol, starMat, starCacheKey: '',
-    dmHalo, sunPin, earthHalo, snBurst, latGrid, latGridGeo, latticeMeshes,
+    dustPoints, dustGeo: dustPtGeo, dustPos, aiStarTex, aiDustTex, softGlowTex, miniGalTex, orbitRibbon, snCorona, earth2BMesh,
+    dmHalo, dmGalaxyStars, dmStarPos, dmStarR, dmStarTheta0, dmStarY, dmStarIsBar, dmStarKey: '', dmOrbitRings, sunPin, earthHalo, snBurst, latGrid, latGridGeo, latticeMeshes, latticeSprites, beaconSprites,
     bellMesh, bellGeo, bellCacheKey: '', cosmicWebPoints, recRing, cursorRing, bigBangBurst,
     cmbSphere, cmbMat,
-    maniMesh, maniGeo, maniCacheKey: '',
+    maniMesh, maniFillMesh, maniGeo, maniCacheKey: '',
     boxMesh, arrows, lineMain, lineAux
   };
   return sceneState;
@@ -704,7 +1020,13 @@ function hideAll(s) {
   s.ellipsoidGroup.visible = false;
   s.tracerMeshes.forEach((m) => { m.visible = false; });
   s.stars.visible = false;
+  s.dustPoints.visible = false;
+  s.orbitRibbon.visible = false;
+  s.snCorona.visible = false;
+  if (s.earth2BMesh) s.earth2BMesh.visible = false;
   s.dmHalo.visible = false;
+  s.dmGalaxyStars.visible = false;
+  s.dmOrbitRings.visible = false;
   s.sunPin.visible = false;
   s.earthHalo.visible = false;
   s.snBurst.visible = false;
@@ -716,27 +1038,73 @@ function hideAll(s) {
   s.bigBangBurst.visible = false;
   s.cmbSphere.visible = false;
   s.maniMesh.visible = false;
+  s.maniFillMesh.visible = false;
   s.boxMesh.visible = false;
   s.lineMain.visible = false;
   s.lineAux.visible = false;
   s.latticeMeshes.forEach((m) => { m.visible = false; });
+  s.latticeSprites.forEach((sp) => { sp.visible = false; });
+  s.beaconSprites.forEach((b) => { b.visible = false; });
   s.arrows.forEach((a) => { a.visible = false; });
 }
 
-function drawProjectedLabels(ctx, labels, w, h, state) {
-  if (!state.layers?.showLabels || !labels.length) return;
+function drawProjectedLabels(ctx, labels, w, h, state, useCapsules = false) {
+  if (!state.layers?.showLabels || !labels.length) {
+    hideCosmologyCallouts();
+    return;
+  }
   const avoid = state._hudAvoidRects || [];
   const measured = labels.map((it) => {
-    const m = measureCleanLabel(ctx, it.text, { fontSize: it.fontSize || 11.5, weight: String(it.fontWeight || 600) });
+    const m = measureCleanLabel(ctx, it.text, { fontSize: it.fontSize || 11.0, weight: String(it.fontWeight || 600) });
     return {
       ...it,
-      sx: it.x, sy: it.y, w: m.w, h: m.h,
+      sx: it.x, sy: it.y, w: m.w + (useCapsules ? 18 : 0), h: m.h + (useCapsules ? 6 : 0),
       color: it.color || '#f1f5f9',
       opts: { align: 'center' }
     };
   });
-  const labelBounds = { minX: 12, maxX: Math.max(132, w - 12), minY: 60, maxY: Math.max(132, h - 66) };
-  const safe = labelCollisionGuard(measured, labelBounds, { minGap: 4, avoidRects: avoid, dropSecondaryOnOverlap: true });
+  const labelBounds = { minX: 16, maxX: Math.max(132, w - 16), minY: 62, maxY: Math.max(132, h - 66) };
+  const safe = labelCollisionGuard(measured, labelBounds, { minGap: 6, avoidRects: avoid, dropSecondaryOnOverlap: true });
+
+  if (useCapsules) {
+    const pool = getCalloutPool();
+    hideCosmologyCallouts();
+    if (pool.length > 0) {
+      let used = 0;
+      for (const lb of safe) {
+        if (used >= pool.length) break;
+        // Draw crisp thin leader line & dot on canvas when anchor differs from capsule center
+        if (lb.anchorX !== undefined && lb.anchorY !== undefined) {
+          const dist = Math.hypot(lb.sx - lb.anchorX, lb.sy - lb.anchorY);
+          if (dist > 14) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(lb.anchorX, lb.anchorY);
+            ctx.lineTo(lb.sx, lb.sy);
+            ctx.stroke();
+            ctx.fillStyle = lb.color || '#7dd3fc';
+            ctx.beginPath();
+            ctx.arc(lb.anchorX, lb.anchorY, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+        const el = pool[used];
+        el.textContent = lb.text;
+        el.style.display = 'block';
+        el.style.left = `${lb.sx.toFixed(1)}px`;
+        el.style.top = `${lb.sy.toFixed(1)}px`;
+        el.style.color = lb.color || '#f1f5f9';
+        used += 1;
+        recordGcOverlayRect({ kind: 'label', text: lb.text, x: lb.sx - lb.w * 0.5, y: lb.sy - lb.h * 0.5, w: lb.w, h: lb.h, priority: lb.priority ?? 1 });
+      }
+      return;
+    }
+  }
+
+  hideCosmologyCallouts();
   for (const lb of safe) {
     drawCleanLabel(ctx, lb.text, lb.sx, lb.sy, labelBounds, {
       isDark: true, color: lb.color, haloColor: '#040814e0',
@@ -744,6 +1112,125 @@ function drawProjectedLabels(ctx, labels, w, h, state) {
     });
     recordGcOverlayRect({ kind: 'label', text: lb.text, x: lb.sx - lb.w * 0.5, y: lb.sy - lb.h * 0.5, w: lb.w, h: lb.h, priority: lb.priority ?? 1 });
   }
+}
+
+const _tmpColA = new THREE.Color();
+const _tmpColB = new THREE.Color();
+const _tmpColC = new THREE.Color();
+const _tmpColD = new THREE.Color();
+const _tmpColH = new THREE.Color();
+
+function updateAiGalaxyParticleField(s, morph) {
+  const key = `ai:${morph.id}:${morph.bulgeFrac.toFixed(2)}:${Math.round(morph.armPitchDeg)}:${(morph.barStrength || 0).toFixed(2)}`;
+  if (s.starCacheKey === key) return;
+  s.starCacheKey = key;
+
+  const rng = mulberry32(1300 + morph.id.charCodeAt(0) * 31 + (morph.id.charCodeAt(1) || 7));
+  const bulgeFrac = Math.max(0.05, Math.min(1, morph.bulgeFrac ?? 0.35));
+  const barFrac = Math.max(0, Math.min(1, morph.barStrength ?? 0));
+  const isBarred = morph.family === 'barred' || barFrac > 0.25;
+  const isEllip = morph.family === 'elliptical';
+  const isIrr = morph.family === 'irregular';
+  const armCount = morph.id === 'S0' ? 0 : (morph.isMilkyWay ? 4 : (morph.id === 'Sc' ? 4 : 2));
+  const tightness = Math.max(1.8, Math.min(5.6, (28 - (morph.armPitchDeg || 14)) * 0.22 + 2.2));
+  const ellip = morph.ellipticity ?? 0.05;
+  const diskRadius = 2.25;
+  const barLen = isBarred ? 0.56 + barFrac * 0.56 : 0;
+  const armStartR = isBarred ? barLen * 0.92 : 0.22;
+
+  const cCoreHot = _tmpColA.set('#fff7dc');
+  const cBulge = _tmpColB.set(isIrr ? '#93c5fd' : '#fbbf24');
+  const cArm = _tmpColC.set(morph.id === 'S0' ? '#e2e8f0' : (morph.id === 'Sc' || morph.id === 'SBc' ? '#38bdf8' : '#7dd3fc'));
+  const cHII = _tmpColH.set('#f472b6');
+  const pos = s.starPos;
+  const col = s.starCol;
+
+  for (let i = 0; i < MAX_STARS; i += 1) {
+    const u = rng();
+    let x = 0; let y = 0; let z = 0;
+    if (isEllip) {
+      const r = Math.pow(rng(), 2.05) * 1.92;
+      const th = Math.acos(2 * rng() - 1);
+      const ph = rng() * Math.PI * 2;
+      const bScale = 1 - ellip * 0.72;
+      x = r * Math.sin(th) * Math.cos(ph) * (1 + ellip * 0.42);
+      y = r * Math.cos(th) * bScale;
+      z = r * Math.sin(th) * Math.sin(ph) * (0.88 - ellip * 0.18);
+      _tmpColD.copy(cCoreHot).lerp(cBulge, Math.min(1, r / 1.35));
+    } else if (isIrr) {
+      const cIdx = Math.floor(rng() * 5);
+      const c0 = cIdx === 0 ? [0, 0, 0] : cIdx === 1 ? [0.85, 0.12, 0.38] : cIdx === 2 ? [-0.82, -0.09, 0.55] : cIdx === 3 ? [-0.34, 0.18, -0.78] : [0.58, -0.14, -0.60];
+      const sp = 0.36 + rng() * 0.58;
+      x = c0[0] + (rng() - 0.5) * sp * 2.1;
+      y = c0[1] + (rng() - 0.5) * sp * 0.72;
+      z = c0[2] + (rng() - 0.5) * sp * 1.8;
+      if (rng() < 0.22) _tmpColD.copy(cHII);
+      else _tmpColD.copy(cArm).lerp(cCoreHot, rng() * 0.45);
+    } else if (u < bulgeFrac * 0.38) {
+      const r = Math.pow(rng(), 1.9) * (0.45 + bulgeFrac * 0.58);
+      const th = Math.acos(2 * rng() - 1);
+      const ph = rng() * Math.PI * 2;
+      x = r * Math.sin(th) * Math.cos(ph) * (1 + (isBarred ? barFrac * 0.35 : 0));
+      y = r * Math.cos(th) * 0.52;
+      z = r * Math.sin(th) * Math.sin(ph) * (1 - (isBarred ? 0.15 : 0));
+      _tmpColD.copy(cCoreHot).lerp(cBulge, Math.min(1, r / 0.85));
+    } else if (isBarred && barFrac > 0.15 && u < bulgeFrac * 0.38 + barFrac * 0.24) {
+      const sv = rng() * 2 - 1;
+      x = sv * barLen;
+      const halfW = 0.19 - Math.abs(sv) * 0.05;
+      z = (rng() + rng() - 1) * halfW * 1.3;
+      y = (rng() - 0.5) * 0.11;
+      _tmpColD.copy(cBulge).lerp(cCoreHot, Math.max(0, 1 - Math.abs(sv)) * 0.62).lerp(cArm, sv * sv * 0.30);
+    } else {
+      const armT = Math.pow(rng(), 0.86);
+      const r = armStartR + armT * (diskRadius - armStartR);
+      if (armCount > 0) {
+        const aIdx = Math.floor(rng() * armCount);
+        const baseA = (aIdx * Math.PI * 2) / armCount;
+        const twist = Math.pow(armT, 0.92) * tightness * 0.85;
+        const gauss = (rng() + rng() + rng() - 1.5) * 0.95;
+        const widthF = isBarred ? 0.15 + armT * 0.58 : 0.32 + armT * 0.54;
+        const angle = baseA + twist + gauss * widthF * 0.78;
+        x = Math.cos(angle) * r;
+        z = Math.sin(angle) * r;
+        y = (rng() - 0.5) * (0.08 + (1 - armT) * 0.08);
+        const cp = rng();
+        if (cp < 0.09 && armT > 0.08) _tmpColD.copy(cHII);
+        else if (isBarred && armT < 0.14) _tmpColD.copy(cBulge).lerp(cArm, armT / 0.14);
+        else if (Math.abs(gauss) < 0.25) _tmpColD.copy(cArm).lerp(cCoreHot, rng() * 0.35);
+        else _tmpColD.copy(cBulge).lerp(cArm, Math.min(1, 0.35 + armT * 0.85));
+      } else {
+        const angle = rng() * Math.PI * 2;
+        x = Math.cos(angle) * r;
+        z = Math.sin(angle) * r;
+        y = (rng() - 0.5) * 0.09 * (1 - armT * 0.5);
+        _tmpColD.copy(cBulge).lerp(cArm, armT * 0.78);
+      }
+    }
+    const i3 = i * 3;
+    pos[i3] = x; pos[i3 + 1] = y; pos[i3 + 2] = z;
+    col[i3] = _tmpColD.r; col[i3 + 1] = _tmpColD.g; col[i3 + 2] = _tmpColD.b;
+  }
+  s.starGeo.getAttribute('position').needsUpdate = true;
+  s.starGeo.getAttribute('color').needsUpdate = true;
+
+  const dustCount = isEllip || isIrr ? 0 : Math.min(MAX_DUST, 140);
+  if (dustCount > 0) {
+    for (let i = 0; i < dustCount; i += 1) {
+      const armT = 0.06 + rng() * 0.86;
+      const r = armStartR + armT * (diskRadius - armStartR) * 0.94;
+      const aIdx = armCount > 0 ? Math.floor(rng() * armCount) : 0;
+      const angle = armCount > 0
+        ? (aIdx * Math.PI * 2) / armCount + Math.pow(armT, 0.92) * tightness * 0.85 - 0.08 + (rng() - 0.5) * 0.14
+        : rng() * Math.PI * 2;
+      const i3 = i * 3;
+      s.dustPos[i3] = Math.cos(angle) * r;
+      s.dustPos[i3 + 1] = (rng() - 0.5) * 0.05;
+      s.dustPos[i3 + 2] = Math.sin(angle) * r;
+    }
+    s.dustGeo.getAttribute('position').needsUpdate = true;
+  }
+  s.dustGeo.setDrawRange(0, dustCount);
 }
 
 export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
@@ -782,8 +1269,13 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
 
   if (sub === '1A') {
     const morph = solveGalaxyMorphology({ hubbleType: state.hubbleType, bulgeFrac: state.bulgeFrac, armPitchDeg: state.armPitchDeg, barStrength: state.barStrength });
-    s.stars.visible = false;
+    updateAiGalaxyParticleField(s, morph);
     const spin = state.galaxySpinRad || 0;
+    s.stars.visible = morph.family === 'elliptical' || morph.family === 'irregular';
+    s.stars.rotation.set(0, spin * (morph.family === 'elliptical' ? 0.18 : 0.45), 0);
+    if (morph.family !== 'elliptical' && morph.family !== 'irregular') {
+      s.dustPoints.visible = false;
+    }
 
     if (morph.family === 'elliptical') {
       // Smooth GLSL 3D Ellipsoidal Volumetric Glow (zero hard edge; E7 is genuinely thin!)
@@ -847,12 +1339,12 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
         s.stellarHalo.visible = true;
         s.globularCloud.visible = true;
         s.globularCloud.rotation.set(0, spin * 0.10, 0);
-        rawLabels.push({ pos: [-1.58, 1.22, 0], text: 'กลด & กระจุกดาวทรงกลม (Halo)', color: '#bae6fd', fontSize: 10, tier: 'secondary', priority: 1 });
+        rawLabels.push({ pos: [-1.18, 0.88, 0], text: 'กลด & กระจุกดาวทรงกลม (Halo)', color: '#bae6fd', fontSize: 10, tier: 'secondary', priority: 1 });
       }
 
       rawLabels.push({ pos: [0, by * 0.95 + 0.18, 0], text: 'ดุมกลาง (Bulge)', color: '#fef08a', fontSize: 10.2, priority: 2 });
       rawLabels.push({
-        pos: [-1.92, -0.24, 0],
+        pos: [-1.35, -0.18, 0.25],
         text: morph.id === 'S0' ? 'จานเลนส์ (Disk)' : 'จาน & แขนกังหัน (Disk)',
         color: '#7dd3fc', fontSize: 10, tier: 'secondary', priority: 1
       });
@@ -867,7 +1359,9 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
           const a = (i / 48) * Math.PI * 2;
           ringPts.push({ x: rSun * Math.cos(a), y: 0.04, z: rSun * Math.sin(a) });
         }
-        updateLinePoints(s.lineAux, ringPts);
+        updateOrbitRibbon3D(s.orbitRibbon, ringPts, {
+          width: 0.042, color: 0xfde047, tailColor: 0x38bdf8, opacity: 0.78, closed: true, cameraPos: s.camera.position
+        });
         const aSun = 0.95 + spin * 0.45;
         s.sunPin.visible = true;
         s.sunPin.position.set(rSun * Math.cos(aSun), 0.08, -rSun * Math.sin(aSun));
@@ -876,55 +1370,111 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
     }
 
     rawLabels.push({ pos: [0, 1.98, 0], text: `${morph.labelTh} (โมเดลจำลอง)`, color: '#7dd3fc', priority: 3 });
-    postDrawInset = () => drawTuningForkInset(ctx, w, h, morph, true, 0, state);
+    postDrawInset = () => drawTuningForkInset(ctx, w, h, morph, isDark, 0, state);
   } else if (sub === '1B') {
-    const pt = solveRotationCurvePoint({ rKpc: state.probeRKpc, diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter });
-    const tex = getAstroTexture('SBbc', THREE, () => redrawCb?.());
+    const rotParams = { diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter };
+    const pt = solveRotationCurvePoint({ rKpc: state.probeRKpc, ...rotParams });
     const spin = state.galaxySpinRad || 0;
-    if (tex) {
-      tex.anisotropy = maxAniso;
-      if (s.galaxyDiscMat.map !== tex) {
-        s.galaxyDiscMats.forEach((m) => { m.map = tex; m.needsUpdate = true; });
-      }
-      s.galaxyDisc.visible = true;
-      s.galaxyDisc.scale.setScalar(1.0);
-      s.galaxyDisc.rotation.set(0, spin * (state.includeDarkMatter ? 0.38 : 0.18), 0);
-    }
-    // Genuine 3D Milky Way nuclear bulge (ZERO white globular dots over Spitzer plate & ZERO flat brown wash!)
-    s.bulgeSphere.visible = true;
-    s.bulgeSphere.scale.set(0.76, 0.50, 0.76);
-    const edge1B = Math.pow(Math.max(0, 1 - Math.abs(cam.pitchDeg ?? 38) / 24), 2.2);
-    s.dustBand.visible = edge1B > 0.06;
-    s.dustBandMat.opacity = 0.32 * edge1B;
-    s.globularCloud.visible = false;
-    s.stars.visible = false;
 
-    // 6 refined luminous glowing star sprites orbiting at physical ω(r) = v(r)/r
-    for (let idx = 0; idx < 6; idx += 1) {
-      const rKpc = 4 + idx * 4;
-      const tp = solveRotationCurvePoint({ rKpc, diskMass10: state.diskMass10, dmHaloMass12: state.dmHaloMass12, includeDarkMatter: state.includeDarkMatter });
+    // True Differential Rotation on 4,200-star Milky Way cloud (ZERO per-frame alloc!)
+    // Angle decreases in (cos, sin) -> CCW from +Y above, so trailing arms lag behind velocity vectors!
+    s.galaxyDisc.visible = false;
+    s.dmGalaxyStars.visible = true;
+    s.dmGalaxyStars.rotation.set(0, 0, 0);
+    const dmKey = `${spin.toFixed(3)}:${state.includeDarkMatter ? 1 : 0}:${(state.dmHaloMass12 || 0).toFixed(2)}:${(state.diskMass10 || 0).toFixed(1)}`;
+    if (s.dmStarKey !== dmKey) {
+      const posAttr = s.dmGalaxyStars.geometry.getAttribute('position');
+      const posArr = s.dmStarPos;
+      const nStars = s.dmStarR.length;
+      const barSpeed = spin * 0.28;
+      // Quantize omega across 24 radial bins for blazing speed
+      const omegaBins = new Float32Array(25);
+      for (let b = 0; b <= 24; b += 1) {
+        omegaBins[b] = computeDifferentialAngularRate(Math.max(2, b), rotParams) * 0.032;
+      }
+      for (let i = 0; i < nStars; i += 1) {
+        const rr = s.dmStarR[i];
+        let ang;
+        if (s.dmStarIsBar[i]) {
+          ang = s.dmStarTheta0[i] - barSpeed;
+        } else {
+          const rBin = Math.min(24, Math.max(0, Math.round((rr / 2.15) * 24)));
+          ang = s.dmStarTheta0[i] - spin * omegaBins[rBin];
+        }
+        const i3 = i * 3;
+        posArr[i3] = Math.cos(ang) * rr;
+        posArr[i3 + 2] = Math.sin(ang) * rr;
+      }
+      posAttr.needsUpdate = true;
+      s.dmStarKey = dmKey;
+    }
+    s.dmOrbitRings.visible = true;
+
+    s.bulgeSphere.visible = true;
+    s.bulgeSphere.scale.set(0.54, 0.32, 0.54);
+    s.barGlow.visible = true;
+    s.barGlow.scale.set(0.88, 0.14, 0.20);
+    s.barGlow.rotation.set(0, -(MILKY_WAY_SPEC.barAngleDeg || 27) * DEG2RAD + spin * 0.28, 0);
+
+    // 5 orbiting luminous test stars with physical ω(r) = v(r)/r & cleanly tangent velocity arrows
+    const testRadii = [4, 9, 14, 19, 24];
+    for (let idx = 0; idx < testRadii.length; idx += 1) {
+      const rKpc = testRadii[idx];
+      const tp = solveRotationCurvePoint({ rKpc, ...rotParams });
       const rr = (rKpc / 24) * 2.15;
-      const ang = idx * 1.05 + spin * (tp.vTotKms / Math.max(4, rKpc)) * 0.032;
+      const ang = idx * 1.24 + spin * computeDifferentialAngularRate(rKpc, rotParams) * 0.032;
+      const sx = rr * Math.cos(ang);
+      const sz = -rr * Math.sin(ang);
       const tm = s.tracerMeshes[idx];
       tm.visible = true;
-      tm.position.set(rr * Math.cos(ang), 0.07, -rr * Math.sin(ang));
+      tm.position.set(sx, 0.08, sz);
+      if (state.layers?.showVectors && idx < s.arrows.length) {
+        const tx = -Math.sin(ang);
+        const tz = -Math.cos(ang);
+        const arrowLen = Math.min(rr * 0.72, Math.max(0.18, (tp.vTotKms / 250) * 0.44));
+        setSlimArrow(s.arrows[idx], sx, 0.08, sz, tx, 0, tz, arrowLen, idx >= 2 ? 0x38bdf8 : 0xfbbf24);
+      }
     }
-    if (state.includeDarkMatter && state.layers?.showHalo !== false) s.dmHalo.visible = true;
-    const pR = Math.min(2.3, (state.probeRKpc / 24) * 2.1);
+
+    // Hide DM Halo completely when DM is OFF or mass = 0
+    const showDmHalo = Boolean(state.layers?.showHalo !== false && state.includeDarkMatter && (state.dmHaloMass12 || 0) > 0.01);
+    s.dmHalo.visible = showDmHalo;
+    if (showDmHalo) {
+      const haloScale = 0.88 + Math.min(0.26, (state.dmHaloMass12 || 1.2) * 0.11);
+      s.dmHalo.scale.setScalar(haloScale);
+      s.dmHalo.rotation.set(0, spin * 0.05, 0);
+      const { glow, wireMat, nodes, eqRing } = s.dmHalo.userData;
+      glow.visible = true;
+      wireMat.color.setHex(0x38bdf8);
+      wireMat.opacity = 0.34 + Math.min(0.18, (state.dmHaloMass12 || 1.2) * 0.07);
+      if (nodes) nodes.visible = true;
+      eqRing.visible = true;
+    }
+
+    const pR = Math.min(2.3, (state.probeRKpc / 24) * 2.15);
     const prRing = [];
     for (let i = 0; i <= 48; i += 1) {
       const a = (i / 48) * Math.PI * 2;
       prRing.push({ x: pR * Math.cos(a), y: 0.05, z: pR * Math.sin(a) });
     }
-    updateLinePoints(s.lineAux, prRing);
+    updateOrbitRibbon3D(s.orbitRibbon, prRing, {
+      width: 0.046, color: showDmHalo ? 0x34d399 : 0xfbbf24, tailColor: 0x38bdf8, opacity: 0.86, closed: true, cameraPos: s.camera.position
+    });
+    const probeAng = 0.55 + spin * computeDifferentialAngularRate(state.probeRKpc, rotParams) * 0.032;
+    const pSx = pR * Math.cos(probeAng);
+    const pSz = -pR * Math.sin(probeAng);
     s.sunPin.visible = true;
-    s.sunPin.position.set(pR, 0.09, 0);
+    s.sunPin.position.set(pSx, 0.09, pSz);
     if (state.layers?.showVectors) {
-      setSlimArrow(s.arrows[0], pR, 0.09, 0, 0, 0, -1, Math.max(0.35, pt.vTotKms / 240), 0x34d399);
+      const pLen = Math.min(pR * 0.78, Math.max(0.24, (pt.vTotKms / 250) * 0.48));
+      setSlimArrow(s.arrows[5], pSx, 0.09, pSz, -Math.sin(probeAng), 0, -Math.cos(probeAng), pLen, 0x34d399);
     }
-    rawLabels.push({ pos: [0, 1.65, 0], text: state.includeDarkMatter ? 'กลดสสารมืด NFW เปิด' : 'เฉพาะมวลที่มองเห็น', color: state.includeDarkMatter ? '#7dd3fc' : '#fbbf24', priority: 3 });
-    rawLabels.push({ pos: [pR + 0.18, 0.62, -0.28], text: `${Math.round(pt.vTotKms)} km/s`, color: '#6ee7b7', priority: 2 });
-    postDrawInset = () => drawRotMiniInset(ctx, w, h, state, true, 0);
+    rawLabels.push({ pos: [0, 1.92, 0], text: showDmHalo ? 'กลดสสารมืด NFW เปิด' : 'เฉพาะมวลที่มองเห็น', color: showDmHalo ? '#7dd3fc' : '#fbbf24', priority: 3 });
+    rawLabels.push({ pos: [pSx + 0.14, 0.44, pSz - 0.14], text: `${Math.round(pt.vTotKms)} km/s`, color: '#6ee7b7', priority: 2 });
+    postDrawInset = () => {
+      drawRotMiniInset(ctx, w, h, state, isDark, 0);
+      drawContextPhotoCard(ctx, w, h, 'darkMatter', { state, topOffset: 158, uiDark: isDark });
+    };
   } else if (sub === '2A') {
     // Dynamic camera pullback so ALL 27 lattice nodes + vectors fit cleanly inside viewport
     const dist2A = dist * Math.max(1.06, state.latticeScaleA * 0.96);
@@ -937,15 +1487,21 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
 
     const lat = solveComovingLattice({ scaleFactorA: state.latticeScaleA, h0: state.h0, observerIdx: state.observerIdx });
     lat.nodes.forEach((n, idx) => {
-      const m = s.latticeMeshes[idx];
-      m.visible = true;
-      m.position.set(n.px * 0.78, n.py * 0.78 + 0.24, n.pz * 0.78);
-      m.scale.setScalar(n.isObserver ? 1.45 : 0.85);
-      m.material.color.setHex(n.isObserver ? 0xfbbf24 : 0x38bdf8);
-      if (state.layers?.showVectors && !n.isObserver && idx < s.arrows.length) {
-        setSlimArrow(s.arrows[idx], m.position.x, m.position.y, m.position.z, n.dirX, n.dirY, n.dirZ, 0.22 + n.distMpc * 0.0045, 0x38bdf8);
+      const sp = s.latticeSprites[idx];
+      sp.visible = true;
+      sp.position.set(n.px * 0.78, n.py * 0.78 + 0.24, n.pz * 0.78);
+      if (n.isObserver) {
+        sp.scale.setScalar(0.58);
+        sp.material.color.setHex(0xfde047);
+      } else {
+        const dt = Math.min(1, n.distMpc / 260);
+        sp.scale.setScalar(0.36 + (1 - dt) * 0.08);
+        sp.material.color.setHex(dt < 0.35 ? 0x7dd3fc : dt < 0.70 ? 0xfbbf24 : 0xfb7185);
       }
-      const p = projectWorldPt(m.position.x, m.position.y, m.position.z, s.camera, viewRect, _vProj);
+      if (state.layers?.showVectors && !n.isObserver && idx < s.arrows.length) {
+        setSlimArrow(s.arrows[idx], sp.position.x, sp.position.y, sp.position.z, n.dirX, n.dirY, n.dirZ, 0.22 + n.distMpc * 0.0045, 0x38bdf8);
+      }
+      const p = projectWorldPt(sp.position.x, sp.position.y, sp.position.z, s.camera, viewRect, _vProj);
       if (p?.visible) lastLatticeHits3D.push({ idx: n.idx, sx: p.sx, sy: p.sy });
     });
     // Update pre-allocated 54-edge comoving lattice grid in-place
@@ -955,10 +1511,10 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
       for (let iy = 0; iy < 3; iy += 1) {
         for (let iz = 0; iz < 3; iz += 1) {
           const i0 = ix * 9 + iy * 3 + iz;
-          const p0 = s.latticeMeshes[i0].position;
-          if (ix < 2) { const p1 = s.latticeMeshes[(ix + 1) * 9 + iy * 3 + iz].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
-          if (iy < 2) { const p1 = s.latticeMeshes[ix * 9 + (iy + 1) * 3 + iz].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
-          if (iz < 2) { const p1 = s.latticeMeshes[ix * 9 + iy * 3 + (iz + 1)].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
+          const p0 = s.latticeSprites[i0].position;
+          if (ix < 2) { const p1 = s.latticeSprites[(ix + 1) * 9 + iy * 3 + iz].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
+          if (iy < 2) { const p1 = s.latticeSprites[ix * 9 + (iy + 1) * 3 + iz].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
+          if (iz < 2) { const p1 = s.latticeSprites[ix * 9 + iy * 3 + (iz + 1)].position; gPos.setXYZ(gi++, p0.x, p0.y, p0.z); gPos.setXYZ(gi++, p1.x, p1.y, p1.z); }
         }
       }
     }
@@ -976,22 +1532,37 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
   } else if (sub === '2B') {
     drawDeepFieldBg = true;
     const hb = solveHubbleRedshift({ z: state.redshiftZ, h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
-    s.latticeMeshes[0].visible = true; s.latticeMeshes[0].position.set(-1.95, 0.15, 0); s.latticeMeshes[0].scale.setScalar(1.35); s.latticeMeshes[0].material.color.setHex(0x0ea5e9);
-    s.earthHalo.visible = true; s.earthHalo.position.copy(s.latticeMeshes[0].position);
-    const gx = -0.85 + (hb.z / 3.0) * 2.65;
-    s.latticeMeshes[1].visible = true; s.latticeMeshes[1].position.set(gx, 0.15, 0); s.latticeMeshes[1].scale.setScalar(0.85); s.latticeMeshes[1].material.color.setHex(0xfffbeb);
-    s.snBurst.visible = true; s.snBurst.position.copy(s.latticeMeshes[1].position);
+    s.earth2BMesh.visible = true;
+    s.earth2BMesh.scale.setScalar(0.78);
+    s.earth2BMesh.position.set(-2.05, 0.14, 0);
+    s.earth2BMesh.rotation.set(0, (state.galaxySpinRad || 0) * 0.25, 0);
+    s.earthHalo.visible = true;
+    s.earthHalo.scale.setScalar(0.46);
+    s.earthHalo.position.copy(s.earth2BMesh.position);
+    const gx = -0.82 + (hb.z / 3.0) * 2.55;
+    s.latticeSprites[0].visible = true;
+    s.latticeSprites[0].position.set(gx, 0.14, 0);
+    s.latticeSprites[0].scale.setScalar(0.72);
+    s.latticeSprites[0].material.color.setHex(0xfde68a);
+    s.snBurst.visible = false;
+    s.snCorona.visible = true;
+    s.snCorona.scale.setScalar(0.78);
+    s.snCorona.position.set(gx, 0.14, 0);
+    // Faint telescope sightline connecting Earth & host galaxy
+    s.lineAux.material.color.setHex(0x7dd3fc);
+    s.lineAux.material.opacity = 0.36;
+    updateLinePoints(s.lineAux, [{ x: -1.86, y: 0.14, z: 0 }, { x: gx, y: 0.14, z: 0 }]);
     const wPts = [];
-    const cyc = Math.max(3, Math.round(12 / (1 + hb.z * 0.7)));
-    for (let i = 0; i <= 100; i += 1) {
-      const t = i / 100;
-      wPts.push({ x: -1.95 + t * (gx + 1.95), y: 0.15 + Math.sin(t * Math.PI * 2 * cyc) * 0.14, z: 0 });
+    const cyc = Math.max(2.5, Math.round(5.0 / (1 + hb.z * 0.6)));
+    for (let i = 0; i <= 220; i += 1) {
+      const t = i / 220;
+      wPts.push({ x: -1.80 + t * (gx + 1.80), y: 0.14 + Math.sin(t * Math.PI * 2 * cyc) * 0.10, z: 0 });
     }
     s.lineMain.material.color.set(wavelengthToRgb(Math.min(760, 460 * (1 + hb.z * 0.55))).css);
     updateLinePoints(s.lineMain, wPts);
-    rawLabels.push({ pos: [-1.95, -0.45, 0], text: 'โลก', priority: 2 });
-    rawLabels.push({ pos: [gx, 0.68, 0], text: `SN Ia (z=${hb.z.toFixed(2)})`, color: '#fb7185', priority: 3 });
-    postDrawInset = () => drawSpectrumInset(ctx, w, h, hb.z, true, 0, state);
+    rawLabels.push({ pos: [-2.05, -0.44, 0], text: 'โลก', priority: 2 });
+    rawLabels.push({ pos: [gx, 0.88, 0], text: `SN Ia (z=${hb.z.toFixed(2)})`, color: '#fb7185', priority: 3 });
+    postDrawInset = () => drawSpectrumInset(ctx, w, h, hb.z, isDark, 0, state);
   } else if (sub === '3A') {
     const ep = solveCosmicEpoch(state.logTimeSec);
     if (s.bellCacheKey !== 'bell-v2') {
@@ -1037,12 +1608,21 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
   } else if (sub === '3B') {
     const cmb = solveCmbBlackbody({ z: state.cmbZ, includeDipole: state.includeDipole });
     ensureCmbTextureAsync(cmb.includeDipole);
+    const dist3B = dist * 1.24;
+    s.camera.position.set(
+      dist3B * Math.cos(pitch) * Math.sin(yaw),
+      dist3B * Math.sin(pitch) - 0.22,
+      dist3B * Math.cos(pitch) * Math.cos(yaw)
+    );
+    s.camera.lookAt(0, -0.22, 0);
     s.cmbSphere.visible = true;
+    s.cmbSphere.scale.setScalar(0.84);
+    s.cmbSphere.position.set(0, 0.14, 0);
     s.cmbSphere.rotation.set(0.18, state.galaxySpinRad * 0.25, 0);
-    rawLabels.push({ pos: [0, 2.25, 0], text: cmb.includeDipole ? 'แผนที่จริง CMB + ขั้วคู่ (Dipole ±3.36 mK)' : 'แผนที่จริง NASA WMAP CMB (±200 μK)', color: '#7dd3fc', priority: 3 });
+    rawLabels.push({ pos: [0, 2.08, 0], text: cmb.includeDipole ? 'ทรงกลม CMB + ไดโพล (±3.36 mK)' : 'ทรงกลม CMB (แบบจำลองตามข้อมูล Planck/WMAP)', color: '#7dd3fc', priority: 3 });
     postDrawInset = () => {
       drawCmbColorbar(ctx, w, h, cmb.includeDipole, state);
-      drawBlackbodyInset(ctx, w, h, cmb, true, 0, state);
+      drawBlackbodyInset(ctx, w, h, cmb, isDark, 0, state);
     };
   } else if (sub === '4A') {
     const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
@@ -1058,32 +1638,37 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
       s.maniGeo.computeVertexNormals();
       s.maniCacheKey = key;
     }
+    const maniColor = kSign > 0 ? 0xfb7185 : kSign < 0 ? 0x34d399 : 0x38bdf8;
     s.maniMesh.visible = true;
-    s.maniMesh.material.color.setHex(kSign > 0 ? 0xfb7185 : kSign < 0 ? 0x34d399 : 0x38bdf8);
+    s.maniMesh.material.color.setHex(maniColor);
+    s.maniFillMesh.visible = true;
+    s.maniFillMesh.material.color.setHex(maniColor);
 
-    // Dense surface-hugging geodesic triangle (24 segments per edge = 73 pts — ZERO floating chords!)
+    // Dense surface-hugging geodesic laser triangle via luminous Engine v4.0 ribbon!
     const verts = [{ x: 0, z: -1.05 }, { x: -1.02, z: 0.78 }, { x: 1.02, z: 0.78 }];
     const triPts = [];
     for (let e = 0; e < 3; e += 1) {
       const a = verts[e]; const b = verts[(e + 1) % 3];
-      for (let k = 0; k < 24; k += 1) {
-        const t = k / 24;
+      for (let k = 0; k < 20; k += 1) {
+        const t = k / 20;
         const vx = a.x + (b.x - a.x) * t;
         const vz = a.z + (b.z - a.z) * t;
-        triPts.push({ x: vx, y: evalY(vx, vz) + 0.045, z: vz });
+        triPts.push({ x: vx, y: evalY(vx, vz) + 0.052, z: vz });
       }
     }
-    triPts.push({ x: verts[0].x, y: evalY(verts[0].x, verts[0].z) + 0.045, z: verts[0].z });
-    updateLinePoints(s.lineAux, triPts);
-    verts.forEach((vt, idx) => {
-      const m = s.latticeMeshes[idx];
-      m.visible = true;
-      m.position.set(vt.x, evalY(vt.x, vt.z) + 0.055, vt.z);
-      m.scale.setScalar(0.55);
-      m.material.color.setHex(0xfde047);
+    updateOrbitRibbon3D(s.orbitRibbon, triPts, {
+      width: 0.044, color: 0xfde047, tailColor: 0x38bdf8, opacity: 0.94, closed: true, cameraPos: s.camera.position
     });
-    rawLabels.push({ pos: [0, 1.38, 0], text: `${cs.curvatureLabelTh} • Σθ≈${cs.triangleSumDeg.toFixed(1)}°`, color: '#7dd3fc', priority: 3 });
-    postDrawInset = () => drawOmegaBreakdownInset(ctx, w, h, cs, true, 0, state);
+    verts.forEach((vt, idx) => {
+      const b = s.beaconSprites[idx];
+      b.visible = true;
+      b.position.set(vt.x, evalY(vt.x, vt.z) + 0.06, vt.z);
+    });
+    rawLabels.push({ pos: [0, 1.94, 0], text: `${cs.curvatureLabelTh} • Σθ ≈ ${cs.triangleSumDeg.toFixed(1)}°`, color: '#7dd3fc', priority: 3 });
+    postDrawInset = () => {
+      drawOmegaBreakdownInset(ctx, w, h, cs, isDark, 0, state);
+      drawContextPhotoCard(ctx, w, h, 'friedmann', { state, topOffset: 128, uiDark: isDark });
+    };
   } else {
     const cs = solveCosmologyState({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL });
     const hist = integrateScaleFactorHistory({ h0: state.h0, omegaM: state.omegaM, omegaL: state.omegaL, tSpanFutureGyr: 22, steps: 96 });
@@ -1105,7 +1690,7 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
       gi += 1;
     }
     rawLabels.push({ pos: [0, sc + 0.62, 0], text: `${cs.fateLabelTh} (a=${curPt.a.toFixed(2)})`, color: '#7dd3fc', priority: 3 });
-    postDrawInset = () => drawOmegaBreakdownInset(ctx, w, h, cs, true, 0, state);
+    postDrawInset = () => drawOmegaBreakdownInset(ctx, w, h, cs, isDark, 0, state);
   }
 
   withSceneEnvironment(s.scene, renderer, () => {
@@ -1134,10 +1719,25 @@ export function renderCosmology3D(ctx, w, h, state, cam, isDark = true) {
   const projected = rawLabels
     .map((lb) => {
       const p = projectWorldPt(lb.pos[0], lb.pos[1], lb.pos[2], s.camera, viewRect, _vProj);
-      return p?.visible ? { ...lb, x: p.sx, y: p.sy } : null;
+      if (!p?.visible) return null;
+      if (sub === '1A') {
+        const dx = p.sx - w * 0.45;
+        const dy = p.sy - h * 0.50;
+        const norm = Math.hypot(dx, dy) || 1;
+        // Offset structural callout badges slightly outward with thin leader line to exact 3D anchor
+        const isTitle = (lb.priority ?? 1) >= 3;
+        return {
+          ...lb,
+          anchorX: p.sx,
+          anchorY: p.sy,
+          x: isTitle ? p.sx : p.sx + (dx / norm) * 18,
+          y: isTitle ? p.sy : p.sy + (dy / norm) * 14
+        };
+      }
+      return { ...lb, x: p.sx, y: p.sy };
     })
     .filter(Boolean);
-  drawProjectedLabels(ctx, projected, w, h, state);
+  drawProjectedLabels(ctx, projected, w, h, state, sub === '1A');
   postDrawInset?.();
   return { fellBack: false };
 }
