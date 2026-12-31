@@ -543,7 +543,7 @@ test('I01: sw.js precaches all 14 offline woff2 fonts and includes Response.erro
     'sarabun-400-latin.woff2', 'sarabun-500-latin.woff2', 'sarabun-600-latin.woff2', 'sarabun-700-latin.woff2'
   ];
   for (const f of fonts) assert.ok(sw.includes(f), `sw.js missing ${f}`);
-  assert.ok(sw.includes("CACHE_NAME = 'galaxies-cosmology-v2'"));
+  assert.ok(sw.includes("CACHE_NAME = 'galaxies-cosmology-v3'"));
 });
 
 test('I02: index.html has zero forbidden words, emojis, or raw TeX leaks', () => {

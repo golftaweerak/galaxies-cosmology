@@ -62,15 +62,15 @@ html[data-color-mode="light"]:not(.dark) .pl-sb-tab.is-active {
 
 /* Mobile 100% opaque bottom sheet */
 @media (max-width: 1099px) and (min-height: 541px) {
-  .gg-aurora-surface,
-  .gg-sidebar-header {
+  .gg-aurora-surface {
     background: #f8fafc !important;
   }
   html.dark .gg-aurora-surface,
-  html.dark .gg-sidebar-header,
-  html[data-color-mode="dark"] .gg-aurora-surface,
-  html[data-color-mode="dark"] .gg-sidebar-header {
+  html[data-color-mode="dark"] .gg-aurora-surface {
     background: #0a1220 !important;
+  }
+  .gg-sidebar-header {
+    background: transparent !important;
   }
   body.is-charts-mode #gcControlDock {
     bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
