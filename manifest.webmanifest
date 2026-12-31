@@ -1,0 +1,17 @@
+{
+  "name": "กาแล็กซีและเอกภพวิทยา — Galaxies & Cosmology Lab",
+  "short_name": "กาแล็กซี & เอกภพ",
+  "description": "ห้องปฏิบัติการจำลองสัณฐานกาแล็กซี ทางช้างเผือก กราฟการหมุนกับกลดสสารมืด กฎฮับเบิล การเลื่อนทางแดง รังสี CMB ความโค้งอวกาศ และสมการฟรีดแมนน์",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#060b19",
+  "theme_color": "#060b19",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

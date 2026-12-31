@@ -1,0 +1,235 @@
+/* Galaxies & Cosmology Lab — Aurora Design System v2 (Ocean Cyan Astronomy Theme) */
+html[data-sim-category="astronomy"],
+html[data-color-mode="light"]:not(.dark)[data-sim-category="astronomy"] {
+  --accent: #075985;
+  --accent-strong: #0c4a6e;
+  --accent-soft: rgba(7, 89, 133, 0.12);
+  --accent-border: rgba(7, 89, 133, 0.30);
+}
+html.dark[data-sim-category="astronomy"],
+html[data-color-mode="dark"][data-sim-category="astronomy"] {
+  --accent: #7dd3fc;
+  --accent-strong: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.16);
+  --accent-border: rgba(125, 211, 252, 0.34);
+}
+
+/* High-specificity Light-Mode Astronomy Ocean overrides */
+html[data-color-mode="light"]:not(.dark) a.gg-tree-item.gg-nav-active,
+html:not(.dark) a.gg-tree-item.gg-nav-active {
+  color: #0c4a6e !important;
+  background: rgba(14, 165, 233, 0.16) !important;
+  border-color: rgba(7, 89, 133, 0.36) !important;
+}
+html[data-color-mode="light"]:not(.dark) .pl-chip-btn.is-active,
+html[data-color-mode="light"]:not(.dark) .pl-seg-btn.is-active,
+html[data-color-mode="light"]:not(.dark) .pl-dock-btn.is-primary,
+html[data-color-mode="light"]:not(.dark) .pl-mini-btn.is-accent {
+  background: #075985 !important;
+  color: #f8fafc !important;
+  border-color: #0c4a6e !important;
+}
+html[data-color-mode="light"]:not(.dark) .pl-sb-tab.is-active {
+  background: rgba(14, 165, 233, 0.16) !important;
+  color: #0c4a6e !important;
+  border-color: rgba(7, 89, 133, 0.42) !important;
+}
+
+/* Zero backdrop-filter over WebGL stage */
+.pl-mech-bar,
+.pl-mission-hud,
+.pl-toolbar-pill,
+.pl-dock {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(248, 250, 252, 0.97) !important;
+}
+:is(html.dark, html[data-color-mode="dark"], html[data-theme="dark"]) :is(.pl-mech-bar, .pl-mission-hud, .pl-toolbar-pill, .pl-dock) {
+  background: rgba(8, 16, 32, 0.97) !important;
+}
+
+/* Embed open-full button top-right clearance on 760px split windows */
+:is(html.gg-embed-mode, html.pl-embed-mode) .pl-stage-top {
+  padding-right: 112px !important;
+}
+
+#gcMiniChartCard.is-collapsed {
+  width: auto !important;
+}
+#gcMiniChartCard.is-collapsed .pl-mini-chart-canvas {
+  display: none !important;
+}
+
+/* Mobile 100% opaque bottom sheet */
+@media (max-width: 1099px) and (min-height: 541px) {
+  .gg-aurora-surface,
+  .gg-sidebar-header {
+    background: #f8fafc !important;
+  }
+  html.dark .gg-aurora-surface,
+  html.dark .gg-sidebar-header,
+  html[data-color-mode="dark"] .gg-aurora-surface,
+  html[data-color-mode="dark"] .gg-sidebar-header {
+    background: #0a1220 !important;
+  }
+  body.is-charts-mode #gcControlDock {
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+body.is-charts-mode #gcControlDock {
+  display: flex !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+}
+
+.gc-jump-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0 8px;
+}
+
+.gc-jump-btn {
+  appearance: none;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-family: var(--gg-font-body);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-main);
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  white-space: nowrap;
+  min-height: 34px;
+}
+html.dark .gc-jump-btn,
+html[data-color-mode="dark"] .gc-jump-btn {
+  color: #e2e8f0;
+  background: rgba(15, 23, 42, 0.52);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+.gc-jump-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.gc-jump-btn:hover,
+.gc-jump-btn.is-active {
+  color: #0c4a6e;
+  background: rgba(7, 89, 133, 0.14);
+  border-color: rgba(7, 89, 133, 0.38);
+}
+html.dark .gc-jump-btn:hover,
+html.dark .gc-jump-btn.is-active,
+html[data-color-mode="dark"] .gc-jump-btn:hover,
+html[data-color-mode="dark"] .gc-jump-btn.is-active {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.20);
+  border-color: rgba(125, 211, 252, 0.42);
+}
+
+.gc-readout-pill {
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 0.79rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  color: var(--text-main);
+}
+html.dark .gc-readout-pill,
+html[data-color-mode="dark"] .gc-readout-pill {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(125, 211, 252, 0.22);
+  color: #e2e8f0;
+}
+
+.pl-quick-item label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--gg-font-body);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+.pl-quick-item label strong {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.pl-quick-item input[type="range"] {
+  height: 26px !important;
+  min-height: 26px !important;
+  margin: 0 !important;
+}
+
+.gg-brand-link .brand-title {
+  -webkit-text-fill-color: transparent;
+}
+.gg-brand-link .gg-brand-svg {
+  -webkit-text-fill-color: currentColor;
+  color: var(--accent);
+}
+.pl-seg[hidden],
+.pl-charts-param-wrap[hidden],
+.pl-subview-group[hidden] {
+  display: none !important;
+}
+
+.pl-term-popover-body {
+  line-height: 1.68;
+}
+
+#gcFirstTimeTip {
+  top: var(--gc-stage-top-h, 72px) !important;
+  left: 16px !important;
+  right: auto !important;
+  transform: none !important;
+  max-width: min(320px, calc(100vw - 32px));
+}
+@media (max-height: 440px) {
+  #gcFirstTimeTip {
+    top: 56px !important;
+    padding: 5px 10px !important;
+    font-size: 0.72rem !important;
+  }
+}
+
+.pl-dock-status {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+@media (max-width: 600px) {
+  .pl-dock-status {
+    font-size: 0.72rem;
+    max-width: 145px;
+  }
+}
+
+html:not(.gg-embed-mode) #gcTouchOrbitBtn {
+  display: none !important;
+}
+#gcTouchOrbitBtn {
+  white-space: nowrap;
+  padding-inline: 8px;
+  font-size: 0.74rem;
+}
+
+@media (max-width: 1023px) {
+  #gcMiniChartCard.is-collapsed {
+    width: auto !important;
+  }
+  #gcMiniChartCard.is-collapsed .pl-mini-chart-canvas {
+    display: none !important;
+  }
+}
