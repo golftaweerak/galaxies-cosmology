@@ -34,13 +34,13 @@ const cmbCompCache = new Map(); // 'wxh:dipole' -> HTMLCanvasElement
 
 export function getAstroAssetPath(key) {
   const entry = ASTRO_IMAGE_MANIFEST[key];
-  return entry ? `${ASSET_BASE}/${entry.file}?v=3` : null;
+  return entry ? `${ASSET_BASE}/${entry.file}?v=4` : null;
 }
 
 export function getAstroThumbPath(key) {
   const entry = ASTRO_IMAGE_MANIFEST[key];
   if (!entry || key === 'SBbc' || key === 'deepField' || key === 'cmb' || key === 'cmbEq' || key === 'darkMatter' || key === 'friedmann') return null;
-  return `${ASSET_BASE}/thumbs/${entry.file}?v=3`;
+  return `${ASSET_BASE}/thumbs/${entry.file}?v=4`;
 }
 
 export function getAstroThumbImage(key, onReady = null) {

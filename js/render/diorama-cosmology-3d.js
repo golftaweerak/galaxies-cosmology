@@ -27,12 +27,12 @@ import {
   solveRotationCurvePoint,
   evaluateTrailingSpiralAngle,
   computeDifferentialAngularRate
-} from '../core/physics-galaxies.js?v=3';
+} from '../core/physics-galaxies.js?v=4';
 import {
   wavelengthToRgb,
   solveHubbleRedshift,
   solveComovingLattice
-} from '../core/physics-hubble.js?v=3';
+} from '../core/physics-hubble.js?v=4';
 import {
   COSMIC_EPOCHS,
   solveCosmologyState,
@@ -40,21 +40,21 @@ import {
   solveCosmicEpoch,
   solveCmbBlackbody,
   evaluateCmbAnisotropyField
-} from '../core/physics-cosmology.js?v=3';
+} from '../core/physics-cosmology.js?v=4';
 import {
   drawCleanLabel,
   labelCollisionGuard,
   measureCleanLabel
 } from '../../share/canvas-labels.js?v=13';
-import { getActiveParamSubview } from '../core/scenarios.js?v=3';
+import { getActiveParamSubview } from '../core/scenarios.js?v=4';
 import {
   ASTRO_IMAGE_MANIFEST,
   getAstroImage,
   getAstroTexture,
   disposeAstroTextures,
   buildCmbCompositeCanvas
-} from './astro-assets.js?v=3';
-import { getProceduralGalaxyCanvas } from './galaxy-model.js?v=3';
+} from './astro-assets.js?v=4';
+import { getProceduralGalaxyCanvas } from './galaxy-model.js?v=4';
 import {
   drawBackdrop,
   drawRotMiniInset,
@@ -66,7 +66,7 @@ import {
   drawOmegaBreakdownInset,
   resetGcOverlayRects,
   recordGcOverlayRect
-} from './diagram-2d.js?v=3';
+} from './diagram-2d.js?v=4';
 import {
   mulberry32,
   createStarSpriteTexture,

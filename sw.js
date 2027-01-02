@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'galaxies-cosmology-';
-const CACHE_NAME = 'galaxies-cosmology-v3';
+const CACHE_NAME = 'galaxies-cosmology-v4';
 
 const PRECACHE_URLS = [
   './',

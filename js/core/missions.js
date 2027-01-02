@@ -3,9 +3,9 @@
  * Pure DOM-free ES Module (zero forbidden curriculum tier labels, zero emojis).
  */
 
-import { solveRotationCurvePoint } from './physics-galaxies.js?v=3';
-import { solveHubbleRedshift } from './physics-hubble.js?v=3';
-import { solveCosmologyState, solveCosmicEpoch } from './physics-cosmology.js?v=3';
+import { solveRotationCurvePoint } from './physics-galaxies.js?v=4';
+import { solveHubbleRedshift } from './physics-hubble.js?v=4';
+import { solveCosmologyState, solveCosmicEpoch } from './physics-cosmology.js?v=4';
 
 export const DEFAULT_STATE = Object.freeze({
   activeMode: 'mode1',

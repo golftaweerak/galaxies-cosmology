@@ -17,13 +17,13 @@ import {
   solveRotationCurvePoint,
   sampleRotationCurve,
   computeDifferentialAngularRate
-} from '../core/physics-galaxies.js?v=3';
+} from '../core/physics-galaxies.js?v=4';
 import {
   wavelengthToRgb,
   solveHubbleRedshift,
   computeShiftedSpectrum,
   solveComovingLattice
-} from '../core/physics-hubble.js?v=3';
+} from '../core/physics-hubble.js?v=4';
 import {
   COSMO_PRESETS,
   COSMIC_EPOCHS,
@@ -32,22 +32,22 @@ import {
   solveCosmicEpoch,
   solveCmbBlackbody,
   evaluateCmbAnisotropyField
-} from '../core/physics-cosmology.js?v=3';
+} from '../core/physics-cosmology.js?v=4';
 import {
   drawCleanLabel,
   labelCollisionGuard,
   measureCleanLabel
 } from '../../share/canvas-labels.js?v=13';
-import { getActiveParamSubview } from '../core/scenarios.js?v=3';
+import { getActiveParamSubview } from '../core/scenarios.js?v=4';
 import {
   ASTRO_IMAGE_MANIFEST,
   getAstroImage,
   buildCmbCompositeCanvas
-} from './astro-assets.js?v=3';
+} from './astro-assets.js?v=4';
 import {
   getProceduralGalaxyCanvas,
   drawSchematicHubbleIcon
-} from './galaxy-model.js?v=3';
+} from './galaxy-model.js?v=4';
 import { drawDeepSpaceBackdrop2D } from '../../share/realworld/astro-canvas-2d.js';
 
 const FONT_FAMILY = "'Sarabun', 'Kanit', 'Noto Sans Thai', sans-serif";
