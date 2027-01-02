@@ -8,9 +8,9 @@
  */
 
 import { prepChartCanvas, getChartPalette, drawChartFrame, drawSeriesCurve } from '../../share/physics-charts-core.js?v=13';
-import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=4';
-import { sampleHubbleDiagram, solveHubbleRedshift, C_KMS } from '../core/physics-hubble.js?v=4';
-import { COSMO_PRESETS, solveCmbBlackbody, integrateScaleFactorHistory } from '../core/physics-cosmology.js?v=4';
+import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=5';
+import { sampleHubbleDiagram, solveHubbleRedshift, C_KMS } from '../core/physics-hubble.js?v=5';
+import { COSMO_PRESETS, solveCmbBlackbody, integrateScaleFactorHistory } from '../core/physics-cosmology.js?v=5';
 
 function getGcSeriesColors(isDark) {
   return isDark
