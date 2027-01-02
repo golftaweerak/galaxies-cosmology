@@ -5,10 +5,10 @@
  */
 
 import { prepChartCanvas, getChartPalette, drawChartFrame, drawSeriesCurve } from '../../share/physics-charts-core.js?v=13';
-import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=5';
-import { sampleHubbleDiagram, solveHubbleRedshift } from '../core/physics-hubble.js?v=5';
-import { COSMIC_EPOCHS, solveCmbBlackbody, integrateScaleFactorHistory, solveCosmicEpoch, solveCosmologyState } from '../core/physics-cosmology.js?v=5';
-import { getActiveParamSubview } from '../core/scenarios.js?v=5';
+import { sampleRotationCurve, solveRotationCurvePoint } from '../core/physics-galaxies.js?v=6';
+import { sampleHubbleDiagram, solveHubbleRedshift } from '../core/physics-hubble.js?v=6';
+import { COSMIC_EPOCHS, solveCmbBlackbody, integrateScaleFactorHistory, solveCosmicEpoch, solveCosmologyState } from '../core/physics-cosmology.js?v=6';
+import { getActiveParamSubview } from '../core/scenarios.js?v=6';
 
 export function computeMiniChartSeries(state) {
   const sub = getActiveParamSubview(state);

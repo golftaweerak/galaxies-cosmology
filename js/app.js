@@ -6,32 +6,32 @@
  * click-any-galaxy observer shift (2A), throttled aria-live DOM updates, keyboard & compare-pane scoping.
  */
 
-import { HUBBLE_TYPES, applyTurntableDrag, inferHubbleTypeFromParams, solveGalaxyMorphology, solveRotationCurvePoint } from './core/physics-galaxies.js?v=5';
-import { solveHubbleRedshift, solveComovingLattice } from './core/physics-hubble.js?v=5';
-import { COSMO_PRESETS, integrateScaleFactorHistory, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './core/physics-cosmology.js?v=5';
+import { HUBBLE_TYPES, applyTurntableDrag, inferHubbleTypeFromParams, solveGalaxyMorphology, solveRotationCurvePoint } from './core/physics-galaxies.js?v=6';
+import { solveHubbleRedshift, solveComovingLattice } from './core/physics-hubble.js?v=6';
+import { COSMO_PRESETS, integrateScaleFactorHistory, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './core/physics-cosmology.js?v=6';
 import {
   GC_BRIDGE_SCHEMA,
   QUICK_SCENARIOS,
   GLOSSARY_TERMS,
   getActiveParamSubview,
   computeDynamicMechanismSummary
-} from './core/scenarios.js?v=5';
+} from './core/scenarios.js?v=6';
 import {
   createInitialState,
   LAB_MISSIONS,
   canUnlockMissionSolve,
   evaluateMission
-} from './core/missions.js?v=5';
-import { renderDiagram2D, hitTestLattice2D, hitTestTuningFork, setDiagram2DRedrawCallback } from './render/diagram-2d.js?v=5';
+} from './core/missions.js?v=6';
+import { renderDiagram2D, hitTestLattice2D, hitTestTuningFork, setDiagram2DRedrawCallback } from './render/diagram-2d.js?v=6';
 import {
   renderCosmology3D,
   hideCosmologyCallouts,
   setCosmology3DRedrawCallback,
   projectLatticeHitTargets,
   disposeCosmology3D
-} from './render/diorama-cosmology-3d.js?v=5';
-import { renderMiniChart } from './render/mini-chart.js?v=5';
-import { renderLiveCharts } from './render/charts.js?v=5';
+} from './render/diorama-cosmology-3d.js?v=6';
+import { renderMiniChart } from './render/mini-chart.js?v=6';
+import { renderLiveCharts } from './render/charts.js?v=6';
 import { renderStaticMath, texToHtml } from '../share/math-core.js?v=13';
 import { parseSimBridgeParams } from '../share/sim-bridge.js?v=13';
 import { attachSharedLabControls, initPhysicsGoldenUx, syncCameraHintTip } from '../share/physics-lab-shell.js?v=13';

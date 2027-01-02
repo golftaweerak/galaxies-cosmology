@@ -3,9 +3,9 @@
  * Pure DOM-free ES Module (zero forbidden curriculum tier labels, zero emojis, zero raw subscripts).
  */
 
-import { HUBBLE_TYPES, solveGalaxyMorphology, solveRotationCurvePoint } from './physics-galaxies.js?v=5';
-import { solveHubbleRedshift, solveComovingLattice } from './physics-hubble.js?v=5';
-import { COSMO_PRESETS, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './physics-cosmology.js?v=5';
+import { HUBBLE_TYPES, solveGalaxyMorphology, solveRotationCurvePoint } from './physics-galaxies.js?v=6';
+import { solveHubbleRedshift, solveComovingLattice } from './physics-hubble.js?v=6';
+import { COSMO_PRESETS, solveCosmologyState, solveCosmicEpoch, solveCmbBlackbody } from './physics-cosmology.js?v=6';
 
 export const GC_BRIDGE_SCHEMA = {
   defaultSub: '1A',
